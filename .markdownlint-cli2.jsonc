@@ -1,5 +1,5 @@
 {
   "config": {
-    "extends": ".githooks/lib/markdownlint.jsonc"
+    "extends": ".markdownlint.jsonc"
   }
 }

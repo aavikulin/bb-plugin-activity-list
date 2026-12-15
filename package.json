@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/assagman/bb-plugin-activity-list.git"
+  },
+  "homepage": "https://github.com/assagman/bb-plugin-activity-list#readme",
+  "bugs": {
+    "url": "https://github.com/assagman/bb-plugin-activity-list/issues"
+  },
+  "keywords": [
+    "bb",
+    "bb-plugin",
+    "sidebar",
+    "activity",
+    "thread-list"
+  ],
   "type": "module",
   "engines": {
     "bb": ">=0.50",
@@ -20,6 +35,9 @@
     "skills": [
       "skills"
     ]
+  },
+  "bbMarketplace": {
+    "category": "thread-management"
   },
   "scripts": {
     "lint": "biome check . --error-on-warnings && npm run --silent lint:sh",

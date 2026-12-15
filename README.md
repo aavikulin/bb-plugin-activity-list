@@ -44,6 +44,14 @@ by the manual pin order bb's list keeps.
 
 ## Install
 
+Install a versioned release directly from GitHub with bb:
+
+```sh
+bb plugin install git:https://github.com/assagman/bb-plugin-activity-list.git@^0.1.0
+```
+
+Or build and install from a local clone for development:
+
 ```sh
 npm ci --ignore-scripts
 npm run build
