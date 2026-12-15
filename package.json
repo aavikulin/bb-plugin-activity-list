@@ -5,11 +5,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/assagman/bb-plugin-activity-list.git"
+    "url": "git+https://github.com/sagmans/bb-plugin-activity-list.git"
   },
-  "homepage": "https://github.com/assagman/bb-plugin-activity-list#readme",
+  "homepage": "https://github.com/sagmans/bb-plugin-activity-list#readme",
   "bugs": {
-    "url": "https://github.com/assagman/bb-plugin-activity-list/issues"
+    "url": "https://github.com/sagmans/bb-plugin-activity-list/issues"
   },
   "keywords": [
     "bb",
