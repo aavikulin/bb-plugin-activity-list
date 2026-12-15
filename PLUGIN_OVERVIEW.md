@@ -22,7 +22,9 @@ optional toggle for agent-spawned threads.
 Replaces the sidebar thread list through bb's `experimental_threadList` slot
 while keeping bb's native thread menus, rename dialog, keyboard shortcuts, and
 split drag. A passive `message.dispatch` hook records non-user thread origins
-in plugin KV storage so creator cues persist across reloads.
+in plugin KV storage, and a bounded one-time read-only scan of
+`<dataDir>/thread-storage/*/started-threads.txt` imports pre-existing agent
+spawns so creator cues persist across reloads.
 
 ## Requirements and limits
 
