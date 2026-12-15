@@ -32,25 +32,34 @@ client. `bb plugin disable activity-list` brings bb's list back everywhere.
   not as a background command. Work in a sub-thread does not hold back its
   parent's dot.
 - Group headers show colored counts of the states inside, also when collapsed.
-- Chips at the top filter the list to one state.
+- Chips at the top filter the list to one state. A right-aligned `Bot` toggle
+  button next to `?` shows or hides agent-created threads (off by default, so
+  agent threads are hidden until toggled on) and shows the live count of
+  agent-created threads when non-zero. While agent threads are hidden, status
+  chip counts, group roll-up counts, and activity sorting reflect only the
+  visible user and automation threads, an empty status filter notes when hidden
+  agent threads match, and opening an agent thread directly still keeps that
+  active row visible in its owning group so you do not lose your current row.
 - User-opened rows keep a plain background with no extra icon; automation rows
-  keep a subtle `warning` tint + `Repeat` icon; agent-spawned rows use a paler
-  `file-accent` tint, softer `Bot` icon, and dimmed resting contrast so
-  background spawns recede behind regular threads while staying recognizable
-  and restoring full clarity on hover, focus, open actions/context menus,
-  active selection, or urgent states. Automations and child or plugin threads
-  mark from bb's sidebar fields immediately, a passive `message.dispatch` hook
-  persists new standalone CLI/SDK spawns in plugin KV storage, and a one-time
-  read-only backfill imports pre-existing agent spawns from
+  keep a subtle `warning` tint + `Repeat` icon; agent-spawned rows are hidden
+  by default and, when shown via the `Bot` toggle, use a paler `file-accent`
+  tint, softer `Bot` icon, and dimmed resting contrast so background spawns
+  recede behind regular threads while staying recognizable and restoring full
+  clarity on hover, focus, open actions/context menus, active selection, or
+  urgent states. Automations and child or plugin threads mark from bb's sidebar
+  fields immediately, a passive `message.dispatch` hook persists new standalone
+  CLI/SDK spawns in plugin KV storage, and a one-time read-only backfill
+  imports pre-existing agent spawns from
   `<dataDir>/thread-storage/*/started-threads.txt`. Urgent status tints
   (`needs-input` and `failed`) take precedence for the row background, and
   those states plus plugin error row statuses always stay at full prominence.
 
 ## State
 
-Collapsed groups, collapsed sub-threads, and the filter are kept in the
-browser's local storage for this client. The `bb thread-list prefs` keys do not
-apply to this list. Non-user thread origins captured at creation or backfilled
-from historical ledgers are stored in plugin KV storage (`thread-origins:v1`,
-with one-time backfill marker `thread-origins-backfill:v1`) and cleaned up on
-`thread.deleted`.
+Collapsed groups, collapsed sub-threads, the status filter, and the
+agent-visibility toggle (`showAgentThreads`, defaulting to `false`) are kept in
+the browser's local storage for this client. The `bb thread-list prefs` keys do
+not apply to this list. Non-user thread origins captured at creation or
+backfilled from historical ledgers are stored in plugin KV storage
+(`thread-origins:v1`, with one-time backfill marker
+`thread-origins-backfill:v1`) and cleaned up on `thread.deleted`.

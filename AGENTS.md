@@ -14,18 +14,18 @@ user view.
 | `src/origin-backfill.ts` | Bounded, symlink-safe one-time backfill from `started-threads.txt` ledgers. |
 | `src/origin-contract.ts` | Shared dependency-free Standard Schema RPC contract for recorded origins. |
 | `src/prefs-parse.ts` | Stored-prefs schema and validating parser. |
-| `src/prefs.ts` | localStorage-backed React store for collapse and filter state. |
+| `src/prefs.ts` | localStorage-backed React store for collapse, filter, and agent-visibility state. |
 | `src/OriginGlyph.tsx` | Creator-origin tints, tones, and decorative icon (`Bot` / `Repeat`). |
 | `src/StatusGlyph.tsx` | Status glyphs and their theme-token colors. |
 | `src/ActivityList.tsx` | The list root: loads threads and prefs, composes the parts below. |
-| `src/FilterBar.tsx` | Status filter chips and the glyph legend. |
+| `src/FilterBar.tsx` | Status filter chips, right-aligned agent visibility toggle, and glyph legend. |
 | `src/GroupSection.tsx` | One group: header with roll-up counts, thread tree or filter results. |
 | `src/ThreadRow.tsx` | One row, built from bb's own menu, title, and shortcut pieces. |
 | `src/clock.ts` | Shared wall clock; only age labels subscribe to it. |
 | `src/ui.ts` | Class-name helpers shared by the components. |
 | `app.tsx` | Registers the list slot. |
 | `server.ts` | Passively records initial non-user thread origins in KV and serves them over RPC. |
-| `scripts/smoke.ts` | Release gate for the model, origin logic, and parsers. Runs without bb. |
+| `scripts/smoke.ts` | Release gate runner invoking domain suites in `scripts/smoke/` without bb. |
 | `skills/activity-list/` | Skill that agents in bb threads read. |
 
 ## Commands
