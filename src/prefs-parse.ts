@@ -1,8 +1,9 @@
 // Stored-prefs schema and parser. Kept apart from the React store in prefs.ts
 // so scripts/smoke.ts can test it under plain Node. Stored values are
-// untrusted (another version, a manual edit), so every field is validated and
-// falls back to its default.
+// untrusted (another version, a manual edit), so every field is validated via
+// own-property reads and falls back to its default.
 import { ROLLUP_KINDS, type StatusFilter, type StatusKind } from "./model.ts";
+import { isPlainRecord, readOwnField } from "./origin.ts";
 
 /** Bounds stored id lists so a corrupt or hostile value cannot grow without limit. */
 export const MAX_IDS = 5_000;
@@ -11,11 +12,13 @@ const MAX_ID_LENGTH = 256;
 /** Re-exported for prefs.ts, which reads every prefs type from here; it lives with groupView. */
 export type { StatusFilter } from "./model.ts";
 
-/** What the list keeps per client: collapsed group keys and row ids, and the filter. */
+/** What the list keeps per client: collapsed keys/ids, status filter, and agent visibility. */
 export interface ListPrefs {
   collapsedGroups: readonly string[];
   collapsedThreads: readonly string[];
   filter: StatusFilter;
+  /** Whether agent-created threads are shown; off by default so helper spawns stay out of the way. */
+  showAgentThreads: boolean;
 }
 
 /** Fresh-client state, and the fallback for missing or invalid stored prefs. */
@@ -23,14 +26,8 @@ export const DEFAULT_PREFS: ListPrefs = {
   collapsedGroups: [],
   collapsedThreads: [],
   filter: "all",
+  showAgentThreads: false,
 };
-
-/** What stored JSON may hold; untrusted, so every field stays unknown. */
-interface StoredPrefsShape {
-  collapsedGroups?: unknown;
-  collapsedThreads?: unknown;
-  filter?: unknown;
-}
 
 /** Keeps only short string ids, capped in count, so bad storage cannot bloat the list. */
 function readIds(value: unknown): string[] {
@@ -52,19 +49,22 @@ function readFilter(value: unknown): StatusFilter {
     : "all";
 }
 
+/** Accepts only an explicit true boolean so missing or malformed values keep agent threads hidden. */
+function readShowAgentThreads(value: unknown): boolean {
+  return value === true;
+}
+
 /** Parses stored JSON; any malformed part falls back to its default. */
 export function parsePrefs(raw: string | null): ListPrefs {
   if (raw === null) return DEFAULT_PREFS;
   try {
     const value: unknown = JSON.parse(raw);
-    if (typeof value !== "object" || value === null) return DEFAULT_PREFS;
-    // Named fields, each still unknown, so every read goes through a validator
-    // and both the type checker and the linter accept plain property access.
-    const record = value as StoredPrefsShape;
+    if (!isPlainRecord(value)) return DEFAULT_PREFS;
     return {
-      collapsedGroups: readIds(record.collapsedGroups),
-      collapsedThreads: readIds(record.collapsedThreads),
-      filter: readFilter(record.filter),
+      collapsedGroups: readIds(readOwnField(value, "collapsedGroups")),
+      collapsedThreads: readIds(readOwnField(value, "collapsedThreads")),
+      filter: readFilter(readOwnField(value, "filter")),
+      showAgentThreads: readShowAgentThreads(readOwnField(value, "showAgentThreads")),
     };
   } catch {
     // Corrupt JSON is a recoverable state: the user only loses collapse

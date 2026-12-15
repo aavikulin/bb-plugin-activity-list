@@ -1,6 +1,6 @@
 // Creator-origin presentation tokens and tiny decorative icon rendered on
-// non-user rows and in the legend so agent-spawned and automation threads stay
-// recognizable even when active or highlighted by an urgent status accent.
+// non-user rows, the agent visibility toggle, and the legend so agent-spawned
+// and automation threads stay recognizable in every list state.
 import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
 import type { StoredThreadOrigin } from "./origin.ts";
 import { cx } from "./ui.ts";
@@ -30,12 +30,17 @@ export const ORIGIN_STYLE: Readonly<
   },
 };
 
-/** Small decorative theme-tinted icon naming a non-user thread's creator (Bot or Repeat). */
+/**
+ * Small decorative theme-tinted icon naming a non-user thread's creator (Bot or Repeat).
+ * Set toned=false when the icon should inherit a control's muted foreground (e.g. an off toggle).
+ */
 export function OriginGlyph({
   origin,
+  toned = true,
   className: extraClassName = "",
 }: {
   origin: StoredThreadOrigin;
+  toned?: boolean;
   className?: string;
 }) {
   const { icon, tone } = ORIGIN_STYLE[origin];
@@ -44,7 +49,7 @@ export function OriginGlyph({
       aria-hidden
       className={cx(
         "pointer-events-none inline-flex shrink-0 items-center justify-center",
-        tone,
+        toned && tone,
         extraClassName,
       )}
     >

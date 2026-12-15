@@ -1,4 +1,4 @@
-// Per-client list choices: collapsed groups and rows, and the status filter.
+// Per-client list choices: collapsed groups and rows, status filter, and agent visibility.
 // bb's own list keeps these per window too, so localStorage matches its model
 // and needs no backend. Reads go through parsePrefs, which validates them.
 import { useCallback, useSyncExternalStore } from "react";
@@ -78,5 +78,8 @@ export function useListPrefs() {
   const setFilter = useCallback((filter: StatusFilter) => {
     write({ ...snapshot(), filter });
   }, []);
-  return { prefs, toggleGroup, toggleThread, setFilter };
+  const setShowAgentThreads = useCallback((showAgentThreads: boolean) => {
+    write({ ...snapshot(), showAgentThreads });
+  }, []);
+  return { prefs, toggleGroup, toggleThread, setFilter, setShowAgentThreads };
 }

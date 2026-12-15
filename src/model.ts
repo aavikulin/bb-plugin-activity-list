@@ -7,7 +7,13 @@ import type {
   PluginSidebarThreadIndicator,
   PluginSidebarThreadRowStatus,
 } from "@get-bb/plugin-sdk/app";
-import type { ThreadOrigin } from "./origin.ts";
+import {
+  liveThreadOrigin,
+  type OriginRecord,
+  type OriginThread,
+  resolveThreadOrigin,
+  type ThreadOrigin,
+} from "./origin.ts";
 
 /** Group labels. Pinned and the personal project's "Threads" match bb's list. */
 const PINNED_GROUP_NAME = "Pinned";
@@ -269,6 +275,14 @@ interface GroupContent<T extends ModelThread> {
 /** Key of the Pinned group, outside the project id space. */
 export const PINNED_GROUP_KEY = "pinned";
 
+/** Shared empty map returned when no agent threads are hidden, avoiding empty allocations. */
+const EMPTY_STATUS_COUNTS: ReadonlyMap<StatusKind, number> = new Map<StatusKind, number>();
+
+/** Key of the sidebar group that owns a thread: Pinned when pinned, else its project id. */
+function groupKeyForThread(thread: Pick<ModelThread, "isPinned" | "projectId">): string {
+  return thread.isPinned ? PINNED_GROUP_KEY : thread.projectId;
+}
+
 /** Newest first; the title breaks ties so equal times never swap on re-render. */
 function compareByActivity(aAt: number, a: ModelThread, bAt: number, b: ModelThread): number {
   return bAt - aAt || a.displayTitle.localeCompare(b.displayTitle) || a.id.localeCompare(b.id);
@@ -280,8 +294,68 @@ function compareNodes(a: ThreadNode, b: ThreadNode): number {
 }
 
 /** Threads bb's own list shows: not internal helper threads, not archived. */
-export function isVisibleThread(thread: Pick<ModelThread, "isHidden" | "isArchived">): boolean {
+function isVisibleThread(thread: Pick<ModelThread, "isHidden" | "isArchived">): boolean {
   return !thread.isHidden && !thread.isArchived;
+}
+
+/**
+ * True when any visible thread lacks a live origin field and therefore depends
+ * on stored KV origins to distinguish standalone agent spawns from user rows.
+ * Used on cold load to hold initial paint until listOrigins settles.
+ */
+export function hasUnclassifiedVisibleThread(
+  threads: readonly (Pick<ModelThread, "isHidden" | "isArchived"> & Omit<OriginThread, "id">)[],
+): boolean {
+  return threads.some((thread) => isVisibleThread(thread) && liveThreadOrigin(thread) === null);
+}
+
+/**
+ * Visible threads partitioned by the agent-visibility toggle, plus counts so
+ * the filter bar and empty filter notice reflect hidden agent spawns cleanly.
+ */
+export interface VisibleThreadsResult<T> {
+  /** Threads shown in the list under the current agent toggle state. */
+  visible: T[];
+  /** Total visible (non-hidden, non-archived) agent-created threads. */
+  agentCount: number;
+  /**
+   * Own-state counts of agent-created threads currently hidden by the toggle.
+   * Empty while agent threads are shown.
+   */
+  hiddenAgentCounts: ReadonlyMap<StatusKind, number>;
+}
+
+/**
+ * Applies bb's visibility rules and the user's agent-visibility toggle before
+ * grouping. Keeping hidden agent threads out of buildGroups ensures their
+ * activity never bumps projects or parent rows and never inflates roll-ups or
+ * status chips; automations and user threads (including UI forks) always pass.
+ */
+export function selectVisibleThreads<T extends ModelThread & OriginThread>(
+  threads: readonly T[],
+  storedOrigins: OriginRecord,
+  showAgentThreads: boolean,
+): VisibleThreadsResult<T> {
+  const visible: T[] = [];
+  const hiddenAgentStatuses: StatusKind[] = [];
+  let agentCount = 0;
+  for (const thread of threads) {
+    if (!isVisibleThread(thread)) continue;
+    if (resolveThreadOrigin(thread, storedOrigins) === "agent") {
+      agentCount += 1;
+      if (!showAgentThreads) {
+        hiddenAgentStatuses.push(threadStatus(thread));
+        continue;
+      }
+    }
+    visible.push(thread);
+  }
+  return {
+    visible,
+    agentCount,
+    hiddenAgentCounts:
+      hiddenAgentStatuses.length === 0 ? EMPTY_STATUS_COUNTS : countStatuses(hiddenAgentStatuses),
+  };
 }
 
 /**
@@ -302,11 +376,14 @@ export function threadsWithStatus<T extends ModelThread>(
 export type StatusFilter = "all" | StatusKind;
 
 /**
- * How a group draws: its body (the thread tree, or a flat list of filter
- * results or a collapsed group's open thread) and its header toggle. Decided
- * in one place so the chevron never disagrees with the body under it.
+ * How a group draws: its body (the thread tree roots, or a flat list of filter
+ * results / a collapsed group's open thread) and its header toggle. Decided in
+ * one place so the chevron never disagrees with the body under it.
  */
-export type GroupView<T> = ({ mode: "tree" } | { mode: "flat"; threads: T[] }) & {
+export type GroupView<T extends ModelThread = ModelThread> = (
+  | { mode: "tree"; roots: readonly ThreadNode<T>[] }
+  | { mode: "flat"; threads: readonly T[] }
+) & {
   /** Whether the header shows the group as open. */
   expanded: boolean;
   /** Set while a filter is on: the toggle saves no choice the user cannot see. */
@@ -314,28 +391,53 @@ export type GroupView<T> = ({ mode: "tree" } | { mode: "flat"; threads: T[] }) &
 };
 
 /**
+ * Roots to render for an expanded group: its built tree, prepending the open
+ * thread as a standalone leaf only when it belongs to this group but was
+ * excluded from the visible tree (e.g. a hidden active agent thread).
+ */
+function treeRootsForGroup<T extends ModelThread>(
+  group: ProjectGroup<T>,
+  active: T | null,
+): readonly ThreadNode<T>[] {
+  if (active === null || group.threads.some((t) => t.id === active.id)) return group.roots;
+  return [{ thread: active, children: [], activityAt: threadActivityAt(active) }, ...group.roots];
+}
+
+/**
  * Picks a group's body, or null when the group is left out. A filter lists
  * matches flat and ignores collapse; a collapsed group shows only the open
- * thread. Both keep the open thread in view, so the user never loses the row
- * of the page they are on. Empty Pinned and filtered groups with no match are
- * left out, as bb's list leaves out empty Pinned.
+ * thread. All views keep the open visible thread in its owning group—even when
+ * excluded by a collapse, status filter, or the agent toggle—without altering
+ * counts or sort order, so the user never loses the row of the page they are
+ * on. Empty Pinned and filtered groups with no match are left out, as bb's
+ * list leaves out empty Pinned.
  */
 export function groupView<T extends ModelThread>(
   group: ProjectGroup<T>,
   filter: StatusFilter,
   collapsed: boolean,
-  activeThreadId: string | null,
+  activeThread: T | null,
 ): GroupView<T> | null {
-  if (group.kind === "pinned" && group.threads.length === 0) return null;
-  if (filter === "all" && !collapsed) return { mode: "tree", expanded: true, toggleLocked: false };
   const active =
-    activeThreadId === null ? undefined : group.threads.find((t) => t.id === activeThreadId);
+    activeThread !== null &&
+    isVisibleThread(activeThread) &&
+    groupKeyForThread(activeThread) === group.key
+      ? activeThread
+      : null;
+  if (group.kind === "pinned" && group.threads.length === 0 && active === null) return null;
+  if (filter === "all" && !collapsed) {
+    return {
+      mode: "tree",
+      roots: treeRootsForGroup(group, active),
+      expanded: true,
+      toggleLocked: false,
+    };
+  }
   if (filter === "all") {
-    const threads = active ? [active] : [];
-    return { mode: "flat", threads, expanded: false, toggleLocked: false };
+    return { mode: "flat", threads: active ? [active] : [], expanded: false, toggleLocked: false };
   }
   const matches = threadsWithStatus(group, filter);
-  if (active && !matches.includes(active)) matches.unshift(active);
+  if (active && !matches.some((t) => t.id === active.id)) matches.unshift(active);
   if (matches.length === 0) return null;
   return { mode: "flat", threads: matches, expanded: true, toggleLocked: true };
 }
@@ -457,6 +559,25 @@ export function buildGroups<T extends ModelThread>(
     projects: groups,
     counts: countStatuses(visible.map(threadStatus)),
   };
+}
+
+/**
+ * Ordered groups to render: Pinned, then projects. Appends a pending group
+ * only when the open thread belongs to a project that has neither loaded nor
+ * any visible threads yet.
+ */
+export function renderGroups<T extends ModelThread>(
+  groups: { pinned: ProjectGroup<T>; projects: readonly ProjectGroup<T>[] },
+  activeThread: T | null,
+): ProjectGroup<T>[] {
+  const list = [groups.pinned, ...groups.projects];
+  if (activeThread !== null && isVisibleThread(activeThread)) {
+    const key = groupKeyForThread(activeThread);
+    if (!list.some((g) => g.key === key)) {
+      list.push(makeGroup({ kind: "pending", project: null }, key, []));
+    }
+  }
+  return list;
 }
 
 /** One group with its tree, latest activity, and roll-up counts precomputed. */

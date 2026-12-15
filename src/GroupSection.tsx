@@ -50,26 +50,35 @@ export interface GroupSectionProps {
   group: Group;
   filter: StatusFilter;
   collapsed: boolean;
+  /** Currently open thread; kept in its owning group if visible, even when collapsed, filtered, or toggled off. */
+  activeThread: Thread | null;
   rows: RowContext;
   onToggleGroup: (key: string) => void;
 }
 
 /** One group: header with roll-up counts, then the body groupView picks. */
-export function GroupSection({ group, filter, collapsed, rows, onToggleGroup }: GroupSectionProps) {
+export function GroupSection({
+  group,
+  filter,
+  collapsed,
+  activeThread,
+  rows,
+  onToggleGroup,
+}: GroupSectionProps) {
   const { activeThreadId } = rows;
-  // Walked over this group's threads only: a parent chain through an archived
-  // or pinned thread is cut in the tree too, so that parent must not lock.
+  // Walked over this group's threads only: a parent chain through an archived,
+  // pinned, or hidden thread is cut in the tree too, so that parent must not lock.
   const openAncestors = useMemo(
     () => ancestorIds(group.threads, activeThreadId),
     [group.threads, activeThreadId],
   );
-  const view = groupView(group, filter, collapsed, activeThreadId);
+  const view = groupView(group, filter, collapsed, activeThread);
   if (view === null) return null;
   const { expanded, toggleLocked } = view;
 
   const body =
     view.mode === "tree"
-      ? group.roots.map((node) => (
+      ? view.roots.map((node) => (
           <ThreadTree
             key={node.thread.id}
             node={node}
@@ -86,6 +95,7 @@ export function GroupSection({ group, filter, collapsed, rows, onToggleGroup }: 
         group={group}
         expanded={expanded}
         toggleLocked={toggleLocked}
+        isEmpty={group.threads.length === 0 && body.length === 0}
         onToggleGroup={onToggleGroup}
         onNavigate={rows.onNavigate}
       />
@@ -99,6 +109,7 @@ interface GroupHeaderProps {
   group: Group;
   expanded: boolean;
   toggleLocked: boolean;
+  isEmpty: boolean;
   onToggleGroup: (key: string) => void;
   onNavigate: () => void;
 }
@@ -108,12 +119,12 @@ function GroupHeader({
   group,
   expanded,
   toggleLocked,
+  isEmpty,
   onToggleGroup,
   onNavigate,
 }: GroupHeaderProps) {
   const navigate = useBbNavigate();
   const name = projectName(group);
-  const isEmpty = group.threads.length === 0;
   return (
     <div
       className={cx(

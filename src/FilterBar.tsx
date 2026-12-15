@@ -1,6 +1,7 @@
-// Status chips above the list and the glyph legend behind its "?" chip.
-// The chips let the user jump to every thread in one state without scanning
-// the whole list; the legend teaches the new colors in place.
+// Status chips above the list, the right-aligned agent visibility toggle, and
+// the glyph legend behind its "?" chip. Status chips jump to one state without
+// scanning; the agent toggle reveals or hides agent-spawned threads on demand;
+// the legend teaches the colors and origin cues in place.
 import { type ReactNode, useState } from "react";
 import {
   ROLLUP_KINDS,
@@ -14,54 +15,96 @@ import { ORIGIN_LABEL, STORED_ORIGIN_KINDS } from "./origin.ts";
 import { StatusGlyph } from "./StatusGlyph.tsx";
 import { cx, FOCUS_RING } from "./ui.ts";
 
-/** Status chips that narrow the list to one state, plus the glyph legend. */
+/**
+ * Accessible name (invariant across pressed states per WAI-ARIA toggle button
+ * guidance) and sighted tooltip for the right-aligned agent visibility toggle.
+ */
+function agentToggleCopy(
+  showAgentThreads: boolean,
+  agentCount: number,
+): { label: string; title: string } {
+  const action = showAgentThreads ? "Hide" : "Show";
+  if (agentCount <= 0) {
+    return { label: "Show agent threads", title: `${action} agent threads` };
+  }
+  const state = showAgentThreads ? "shown" : "hidden";
+  return {
+    label: `Show agent threads (${agentCount})`,
+    title: `${action} agent threads (${agentCount} ${state})`,
+  };
+}
+
+/** Status chips that narrow the list to one state, agent visibility toggle, and glyph legend. */
 export function FilterBar({
   counts,
   filter,
-  onChange,
+  onFilterChange,
+  showAgentThreads,
+  agentCount,
+  onShowAgentThreadsChange,
 }: {
   counts: ReadonlyMap<StatusKind, number>;
   filter: StatusFilter;
-  onChange: (filter: StatusFilter) => void;
+  onFilterChange: (filter: StatusFilter) => void;
+  showAgentThreads: boolean;
+  agentCount: number;
+  onShowAgentThreadsChange: (show: boolean) => void;
 }) {
   // The selected chip stays even at zero, so the user can see and clear it.
   const present = ROLLUP_KINDS.filter((kind) => (counts.get(kind) ?? 0) > 0 || kind === filter);
   const [showLegend, setShowLegend] = useState(false);
+  const agentToggle = agentToggleCopy(showAgentThreads, agentCount);
   return (
     <>
       {/* A plain group of toggle buttons, each its own Tab stop; a toolbar
           role would promise arrow-key focus this bar does not have. */}
       <fieldset
-        aria-label="Filter threads by status"
+        aria-label="Filter threads"
         className="m-0 flex min-w-0 flex-wrap items-center gap-1 border-0 px-1 pt-1 pb-1"
       >
-        <FilterChip active={filter === "all"} onClick={() => onChange("all")} label="All threads">
+        <FilterChip
+          active={filter === "all"}
+          onClick={() => onFilterChange("all")}
+          label="All threads"
+        >
           All
         </FilterChip>
         {present.map((kind) => (
           <FilterChip
             key={kind}
             active={filter === kind}
-            onClick={() => onChange(filter === kind ? "all" : kind)}
+            onClick={() => onFilterChange(filter === kind ? "all" : kind)}
             label={`${STATUS_LABEL[kind]}: ${counts.get(kind) ?? 0}`}
           >
             <StatusGlyph kind={kind} className="scale-90" />
             <span className="tabular-nums">{counts.get(kind) ?? 0}</span>
           </FilterChip>
         ))}
-        <button
-          type="button"
-          aria-expanded={showLegend}
-          aria-label="What the status and origin cues mean"
-          title="What the status and origin cues mean"
-          onClick={() => setShowLegend((open) => !open)}
-          className={cx(
-            "ml-auto inline-flex size-6 items-center justify-center rounded-full text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground aria-expanded:bg-sidebar-accent",
-            FOCUS_RING,
-          )}
-        >
-          ?
-        </button>
+        {/* Right-aligned orthogonal controls stay separate from mutually-exclusive status chips. */}
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+          <FilterChip
+            active={showAgentThreads}
+            onClick={() => onShowAgentThreadsChange(!showAgentThreads)}
+            label={agentToggle.label}
+            title={agentToggle.title}
+          >
+            <OriginGlyph origin="agent" toned={showAgentThreads} />
+            {agentCount > 0 ? <span className="tabular-nums">{agentCount}</span> : null}
+          </FilterChip>
+          <button
+            type="button"
+            aria-expanded={showLegend}
+            aria-label="What the status and origin cues mean"
+            title="What the status and origin cues mean"
+            onClick={() => setShowLegend((open) => !open)}
+            className={cx(
+              "inline-flex size-6 items-center justify-center rounded-full text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground aria-expanded:bg-sidebar-accent",
+              FOCUS_RING,
+            )}
+          >
+            ?
+          </button>
+        </span>
       </fieldset>
       {showLegend ? <StatusLegend /> : null}
     </>
@@ -72,11 +115,13 @@ function FilterChip({
   active,
   onClick,
   label,
+  title = label,
   children,
 }: {
   active: boolean;
   onClick: () => void;
   label: string;
+  title?: string;
   children: ReactNode;
 }) {
   return (
@@ -84,7 +129,7 @@ function FilterChip({
       type="button"
       aria-pressed={active}
       aria-label={label}
-      title={label}
+      title={title}
       onClick={onClick}
       className={cx(
         "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs",
