@@ -5,8 +5,9 @@ import {
   experimental_Icon as Icon,
   type PluginSidebarThread,
   useBbNavigate,
+  useSdk,
 } from "@get-bb/plugin-sdk/app";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   ancestorIds,
   groupView,
@@ -124,11 +125,14 @@ function GroupHeader({
   onNavigate,
 }: GroupHeaderProps) {
   const navigate = useBbNavigate();
+  const sdk = useSdk();
+  const [deleting, setDeleting] = useState(false);
   const name = projectName(group);
   return (
     <div
+      data-drop-project-id={group.kind === "pinned" ? undefined : group.key}
       className={cx(
-        "group/header relative flex h-7 items-center rounded-md pr-1 pl-1 hover:bg-sidebar-accent/60",
+        "group/header relative flex h-7 items-center rounded-md pr-1 pl-1 hover:bg-sidebar-accent/60 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary",
         HEADER_GAP,
       )}
     >
@@ -161,6 +165,38 @@ function GroupHeader({
         </span>
       </button>
       <RollupChips counts={group.counts} />
+      {group.kind === "project" ? (
+        <button
+          type="button"
+          aria-label={`Delete project ${name}`}
+          title={`Delete project ${name}`}
+          disabled={deleting}
+          onClick={async () => {
+            if (
+              !window.confirm(
+                `Delete project "${name}" and all its threads? This cannot be undone.`,
+              )
+            )
+              return;
+            setDeleting(true);
+            try {
+              await sdk.projects.delete({ projectId: group.key });
+            } catch (error) {
+              window.alert(
+                `Could not delete project: ${error instanceof Error ? error.message : String(error)}`,
+              );
+              setDeleting(false);
+            }
+          }}
+          className={cx(
+            "flex h-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-destructive disabled:opacity-50",
+            REVEAL_ON_INTENT.header,
+            FOCUS_RING,
+          )}
+        >
+          <Icon name="Trash2" aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
       {group.kind === "project" ? (
         <button
           type="button"

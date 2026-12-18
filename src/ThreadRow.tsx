@@ -211,7 +211,10 @@ export const ThreadRow = memo(function ThreadRow({
           aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
           {...splitProps}
           onClick={() => onNavigate()}
-          className={cx("absolute inset-0 rounded-md", FOCUS_RING)}
+          className={cx(
+            "absolute inset-0 rounded-md data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary",
+            FOCUS_RING,
+          )}
         />
         <StatusGlyph
           kind={kind}

@@ -1,6 +1,7 @@
 // Smoke checks for the pure list model: sorting, trees, statuses, roll-ups,
 // group view rules, row prominence, and agent visibility filtering.
 import assert from "node:assert/strict";
+import { canDrop } from "../../src/drop-target.ts";
 import {
   ancestorIds,
   buildGroups,
@@ -26,6 +27,23 @@ import {
 import { IDLE_ACTIVITY, NOW, type SmokeCheck, thread } from "./fixtures.ts";
 
 export const modelChecks: readonly SmokeCheck[] = [
+  [
+    "dropping on a thread or its project respects parent relationships",
+    () => {
+      const threads = [
+        thread("root", "p", 1),
+        thread("child", "p", 1, { parentThreadId: "root" }),
+        thread("grandchild", "p", 1, { parentThreadId: "child" }),
+        thread("other", "q", 1),
+      ];
+      assert.equal(canDrop(threads, "child", { kind: "project", id: "p" }), true);
+      assert.equal(canDrop(threads, "child", { kind: "project", id: "q" }), false);
+      assert.equal(canDrop(threads, "root", { kind: "project", id: "p" }), false);
+      assert.equal(canDrop(threads, "root", { kind: "thread", id: "grandchild" }), false);
+      assert.equal(canDrop(threads, "child", { kind: "thread", id: "root" }), false);
+      assert.equal(canDrop(threads, "child", { kind: "thread", id: "other" }), true);
+    },
+  ],
   [
     "projects sort by latest activity, not by creation order",
     () => {

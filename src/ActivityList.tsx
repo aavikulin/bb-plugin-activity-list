@@ -6,9 +6,11 @@
 import {
   type PluginThreadListProps,
   experimental_useRpcQuery as useRpcQuery,
+  useSdk,
   experimental_useSidebarThreads as useSidebarThreads,
 } from "@get-bb/plugin-sdk/app";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { canDrop, type DropTarget } from "./drop-target.ts";
 import { FilterBar } from "./FilterBar.tsx";
 import { GroupSection, useRowContext } from "./GroupSection.tsx";
 import {
@@ -34,6 +36,84 @@ const EMPTY_NOTICE_ACTION_CLASS = cx(
 /** The slot's root: filter bar, Pinned, then project groups by activity. */
 export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListProps) {
   const { status, threads, projects } = useSidebarThreads();
+  const sdk = useSdk();
+  const listRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: string; x: number; y: number; pointerId: number } | null>(null);
+  const suppressClick = useRef(false);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const [dragError, setDragError] = useState<string | null>(null);
+  useEffect(() => {
+    function targetAt(x: number, y: number): DropTarget | null {
+      const element = document
+        .elementFromPoint(x, y)
+        ?.closest<HTMLElement>("[data-sidebar-thread-id], [data-drop-project-id]");
+      if (!element || !listRef.current?.contains(element)) return null;
+      const threadId = element.getAttribute("data-sidebar-thread-id");
+      const projectId = element.getAttribute("data-drop-project-id");
+      return threadId
+        ? { kind: "thread", id: threadId }
+        : projectId
+          ? { kind: "project", id: projectId }
+          : null;
+    }
+    function move(event: PointerEvent) {
+      const current = drag.current;
+      if (!current || event.pointerId !== current.pointerId) return;
+      const moved = Math.hypot(event.clientX - current.x, event.clientY - current.y) >= 6;
+      const target = moved ? targetAt(event.clientX, event.clientY) : null;
+      setDropTarget(canDrop(threads, current.id, target) ? target : null);
+    }
+    function end(event: PointerEvent) {
+      const current = drag.current;
+      if (!current || event.pointerId !== current.pointerId) return;
+      drag.current = null;
+      setDropTarget(null);
+      const target = targetAt(event.clientX, event.clientY);
+      if (
+        Math.hypot(event.clientX - current.x, event.clientY - current.y) < 6 ||
+        !target ||
+        !canDrop(threads, current.id, target)
+      )
+        return;
+      suppressClick.current = true;
+      setTimeout(() => {
+        suppressClick.current = false;
+      }, 0);
+      setDragError(null);
+      void sdk.threads
+        .update({
+          threadId: current.id,
+          parentThreadId: target.kind === "thread" ? target.id : null,
+        })
+        .catch((error: unknown) => {
+          setDragError(
+            `Could not move thread: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        });
+    }
+    function cancel() {
+      drag.current = null;
+      setDropTarget(null);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", cancel);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", cancel);
+    };
+  }, [sdk, threads]);
+  useEffect(() => {
+    const root = listRef.current;
+    const attribute =
+      dropTarget?.kind === "project" ? "data-drop-project-id" : "data-sidebar-thread-id";
+    const target =
+      dropTarget &&
+      root?.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(dropTarget.id)}"]`);
+    target?.setAttribute("data-drop-target", "true");
+    return () => target?.removeAttribute("data-drop-target");
+  }, [dropTarget]);
   const { data: originData, isLoading: originsLoading } = useRpcQuery({
     contract: originRpcContract,
     method: "listOrigins",
@@ -79,7 +159,34 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
     ? (threads.find((t) => t.id === activeThreadId) ?? null)
     : null;
   return (
-    <div className="flex min-h-full flex-col gap-1 px-2 pb-3 text-sm">
+    <div
+      ref={listRef}
+      className="flex min-h-full flex-col gap-1 px-2 pb-3 text-sm"
+      onPointerDownCapture={(event) => {
+        if (event.button !== 0 || event.pointerType !== "mouse") return;
+        const anchor = (event.target as Element).closest<HTMLElement>("[data-sidebar-thread-id]");
+        const id = anchor?.getAttribute("data-sidebar-thread-id");
+        if (id)
+          drag.current = {
+            id,
+            x: event.clientX,
+            y: event.clientY,
+            pointerId: event.pointerId,
+          };
+      }}
+      onClickCapture={(event) => {
+        if (suppressClick.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppressClick.current = false;
+        }
+      }}
+    >
+      {dragError ? (
+        <p role="alert" className="px-2 text-xs text-destructive">
+          {dragError}
+        </p>
+      ) : null}
       <FilterBar
         counts={groups.counts}
         filter={filter}
