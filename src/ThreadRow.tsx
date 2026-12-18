@@ -11,6 +11,7 @@ import {
   experimental_ThreadActionsContextMenu as ThreadActionsContextMenu,
   experimental_ThreadActionsMenu as ThreadActionsMenu,
   ThreadTitle,
+  useSdk,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
   useSidebarThreadShortcut,
@@ -144,6 +145,9 @@ export const ThreadRow = memo(function ThreadRow({
   onToggle,
   onNavigate,
 }: ThreadRowProps) {
+  const sdk = useSdk();
+  const [updatingNotifications, setUpdatingNotifications] = useState(false);
+  const [notificationError, setNotificationError] = useState(false);
   const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);
   const rowStatus = useSidebarThreadRowStatus(thread.id);
   const shortcut = useSidebarThreadShortcut(thread.id);
@@ -258,6 +262,57 @@ export const ThreadRow = memo(function ThreadRow({
           </button>
         ) : null}
         {nonUserOrigin ? <OriginGlyph origin={nonUserOrigin} className={tone.origin} /> : null}
+        {thread.parentThreadId ? (
+          <button
+            type="button"
+            disabled={updatingNotifications}
+            aria-label={`Parent notifications: ${thread.parentNotifications}. Click to change`}
+            title={
+              notificationError
+                ? "Could not update parent notifications; try again"
+                : `Parent notifications: ${thread.parentNotifications} (click to change)`
+            }
+            onClick={async () => {
+              const next =
+                thread.parentNotifications === "auto"
+                  ? "stuck"
+                  : thread.parentNotifications === "stuck"
+                    ? "off"
+                    : "auto";
+              setUpdatingNotifications(true);
+              setNotificationError(false);
+              try {
+                await sdk.threads.update({ threadId: thread.id, parentNotifications: next });
+              } catch {
+                setNotificationError(true);
+              } finally {
+                setUpdatingNotifications(false);
+              }
+            }}
+            className={cx(
+              "relative flex size-5 shrink-0 items-center justify-center rounded hover:bg-sidebar-accent disabled:opacity-50",
+              thread.parentNotifications === "stuck"
+                ? "text-green-500"
+                : thread.parentNotifications === "auto"
+                  ? "text-warning-text"
+                  : "text-muted-foreground",
+              FOCUS_RING,
+            )}
+          >
+            <Icon
+              name={
+                thread.parentNotifications === "off"
+                  ? "BellOff"
+                  : thread.parentNotifications === "stuck"
+                    ? "BellRing"
+                    : "Bell"
+              }
+              fallback="Bell"
+              aria-hidden
+              className="size-3.5"
+            />
+          </button>
+        ) : null}
         {shortcut ? (
           <kbd className={KEYCAP_CLASS}>{shortcut.label}</kbd>
         ) : (
