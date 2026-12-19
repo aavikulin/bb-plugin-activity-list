@@ -125,8 +125,6 @@ function GroupHeader({
   onNavigate,
 }: GroupHeaderProps) {
   const navigate = useBbNavigate();
-  const sdk = useSdk();
-  const [deleting, setDeleting] = useState(false);
   const name = projectName(group);
   return (
     <div
@@ -165,6 +163,34 @@ function GroupHeader({
         </span>
       </button>
       <RollupChips counts={group.counts} />
+      <DeleteProject group={group} name={name} />
+      {group.kind === "project" ? (
+        <button
+          type="button"
+          aria-label={newThreadLabel(name)}
+          title={newThreadLabel(name)}
+          onClick={() => {
+            navigate.toCompose({ projectId: group.key, focusPrompt: true });
+            onNavigate();
+          }}
+          className={cx(
+            "flex h-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+            REVEAL_ON_INTENT.header,
+            FOCUS_RING,
+          )}
+        >
+          <Icon name="Plus" aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function DeleteProject({ group, name }: { group: Group; name: string }) {
+  const sdk = useSdk();
+  const [deleting, setDeleting] = useState(false);
+  return (
+    <>
       {group.kind === "project" ? (
         <button
           type="button"
@@ -197,25 +223,7 @@ function GroupHeader({
           <Icon name="Trash2" aria-hidden className="size-3.5" />
         </button>
       ) : null}
-      {group.kind === "project" ? (
-        <button
-          type="button"
-          aria-label={newThreadLabel(name)}
-          title={newThreadLabel(name)}
-          onClick={() => {
-            navigate.toCompose({ projectId: group.key, focusPrompt: true });
-            onNavigate();
-          }}
-          className={cx(
-            "flex h-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
-            REVEAL_ON_INTENT.header,
-            FOCUS_RING,
-          )}
-        >
-          <Icon name="Plus" aria-hidden className="size-3.5" />
-        </button>
-      ) : null}
-    </div>
+    </>
   );
 }
 

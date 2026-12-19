@@ -33,9 +33,7 @@ const EMPTY_NOTICE_ACTION_CLASS = cx(
   FOCUS_RING,
 );
 
-/** The slot's root: filter bar, Pinned, then project groups by activity. */
-export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListProps) {
-  const { status, threads, projects } = useSidebarThreads();
+function useThreadDrag(threads: ReturnType<typeof useSidebarThreads>["threads"]) {
   const sdk = useSdk();
   const listRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; x: number; y: number; pointerId: number } | null>(null);
@@ -114,6 +112,13 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
     target?.setAttribute("data-drop-target", "true");
     return () => target?.removeAttribute("data-drop-target");
   }, [dropTarget]);
+  return { listRef, drag, suppressClick, dragError };
+}
+
+/** The slot's root: filter bar, Pinned, then project groups by activity. */
+export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListProps) {
+  const { status, threads, projects } = useSidebarThreads();
+  const { listRef, drag, suppressClick, dragError } = useThreadDrag(threads);
   const { data: originData, isLoading: originsLoading } = useRpcQuery({
     contract: originRpcContract,
     method: "listOrigins",
@@ -137,9 +142,6 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
     onNavigate,
   );
 
-  // Hold cold-load paint until initial stored origins settle when standalone
-  // threads could be hidden by default, preventing a flash and sort jump.
-  // isLoading clears on error and offline pause so the list still fails open.
   const waitingForOrigins =
     !prefs.showAgentThreads && originsLoading && hasUnclassifiedVisibleThread(threads);
   if ((status === "loading" && threads.length === 0) || waitingForOrigins) {
@@ -155,9 +157,7 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
 
   const { filter, showAgentThreads } = prefs;
   const collapsedGroups = new Set(prefs.collapsedGroups);
-  const activeThread = activeThreadId
-    ? (threads.find((t) => t.id === activeThreadId) ?? null)
-    : null;
+  const activeThread = threads.find((t) => t.id === activeThreadId) ?? null;
   return (
     <div
       ref={listRef}

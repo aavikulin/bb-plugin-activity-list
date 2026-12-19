@@ -145,9 +145,6 @@ export const ThreadRow = memo(function ThreadRow({
   onToggle,
   onNavigate,
 }: ThreadRowProps) {
-  const sdk = useSdk();
-  const [updatingNotifications, setUpdatingNotifications] = useState(false);
-  const [notificationError, setNotificationError] = useState(false);
   const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);
   const rowStatus = useSidebarThreadRowStatus(thread.id);
   const shortcut = useSidebarThreadShortcut(thread.id);
@@ -155,8 +152,6 @@ export const ThreadRow = memo(function ThreadRow({
   // bb's own resolver folds in drafts, collapsed children, and other plugins'
   // row statuses, so this row starts from what bb's row would show.
   const resolved = resolveThreadStatus({ thread, hiddenThreads, hasUnsubmittedDraft, rowStatus });
-  // An unread row waits for its own live background work, as the counts and
-  // chips do; a collapsed sub-thread's work is not this thread's turn.
   const { kind, label } = rowState(resolved, thread);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
@@ -180,9 +175,6 @@ export const ThreadRow = memo(function ThreadRow({
     ];
   const originSuffix = nonUserOrigin ? `, ${ORIGIN_LABEL[nonUserOrigin]}` : "";
   const target = useMemo(() => toActionTarget(thread), [thread]);
-  const childLabel = toggleLocked
-    ? `${childCount} sub-threads, kept open: it contains the open thread`
-    : `${isCollapsed ? "Show" : "Hide"} ${childCount} sub-threads`;
   return (
     <ThreadActionsContextMenu thread={target} onOpenChange={setContextMenuOpen}>
       <div
@@ -220,127 +212,193 @@ export const ThreadRow = memo(function ThreadRow({
             FOCUS_RING,
           )}
         />
-        <StatusGlyph
-          kind={kind}
-          indicator={resolved.indicator}
-          rowStatus={resolved.rowStatus}
-          decorative
-          className={tone.status}
+        <RowIdentity thread={thread} kind={kind} resolved={resolved} tone={tone} />
+        <ChildToggle
+          thread={thread}
+          childCount={childCount}
+          isCollapsed={isCollapsed}
+          toggleLocked={toggleLocked}
+          onToggle={onToggle}
         />
-        <ProviderIcon
-          providerKind="agent"
-          provider={{ id: thread.providerId }}
-          aria-hidden
-          className={cx("size-3.5 shrink-0", tone.provider)}
-        />
-        <span className={cx("pointer-events-none min-w-0 flex-1 truncate", tone.title)}>
-          <ThreadTitle threadId={thread.id} />
-        </span>
-        {childCount > 0 ? (
-          <button
-            type="button"
-            aria-expanded={!isCollapsed}
-            aria-disabled={toggleLocked || undefined}
-            aria-label={childLabel}
-            title={childLabel}
-            onClick={() => {
-              if (!toggleLocked) onToggle(thread.id);
-            }}
-            className={cx(
-              "relative flex h-5 shrink-0 items-center gap-0.5 rounded px-1 text-muted-foreground tabular-nums hover:bg-sidebar-accent hover:text-sidebar-foreground aria-disabled:cursor-default aria-disabled:opacity-60",
-              META_TEXT,
-              FOCUS_RING,
-            )}
-          >
-            <Icon
-              name={isCollapsed ? "ChevronRight" : "ChevronDown"}
-              fallback="ChevronRight"
-              aria-hidden
-              className="size-3"
-            />
-            {childCount}
-          </button>
-        ) : null}
         {nonUserOrigin ? <OriginGlyph origin={nonUserOrigin} className={tone.origin} /> : null}
-        {thread.parentThreadId ? (
-          <button
-            type="button"
-            disabled={updatingNotifications}
-            aria-label={`Parent notifications: ${thread.parentNotifications}. Click to change`}
-            title={
-              notificationError
-                ? "Could not update parent notifications; try again"
-                : `Parent notifications: ${thread.parentNotifications} (click to change)`
-            }
-            onClick={async () => {
-              const next =
-                thread.parentNotifications === "auto"
-                  ? "stuck"
-                  : thread.parentNotifications === "stuck"
-                    ? "off"
-                    : "auto";
-              setUpdatingNotifications(true);
-              setNotificationError(false);
-              try {
-                await sdk.threads.update({ threadId: thread.id, parentNotifications: next });
-              } catch {
-                setNotificationError(true);
-              } finally {
-                setUpdatingNotifications(false);
-              }
-            }}
-            className={cx(
-              "relative flex size-5 shrink-0 items-center justify-center rounded hover:bg-sidebar-accent disabled:opacity-50",
-              thread.parentNotifications === "stuck"
-                ? "text-green-500"
-                : thread.parentNotifications === "auto"
-                  ? "text-warning-text"
-                  : "text-muted-foreground",
-              FOCUS_RING,
-            )}
-          >
-            <Icon
-              name={
-                thread.parentNotifications === "off"
-                  ? "BellOff"
-                  : thread.parentNotifications === "stuck"
-                    ? "BellRing"
-                    : "Bell"
-              }
-              fallback="Bell"
-              aria-hidden
-              className="size-3.5"
-            />
-          </button>
-        ) : null}
+        <NotificationButton thread={thread} />
         {shortcut ? (
           <kbd className={KEYCAP_CLASS}>{shortcut.label}</kbd>
         ) : (
           <Age activityAt={activityAt} />
         )}
-        <ThreadActionsMenu
-          thread={target}
-          align="start"
-          onOpenChange={setActionsMenuOpen}
-          trigger={(props) => (
-            <button
-              type="button"
-              aria-label={`Actions for ${thread.displayTitle}`}
-              {...props}
-              className={cx(
-                "relative flex h-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                REVEAL_ON_INTENT.row,
-                FOCUS_RING,
-              )}
-            >
-              <Icon name="MoreHorizontal" fallback="Ellipsis" aria-hidden className="size-3.5" />
-            </button>
-          )}
-        />
+        <RowActions thread={thread} target={target} onOpenChange={setActionsMenuOpen} />
       </div>
     </ThreadActionsContextMenu>
   );
 });
+
+function RowIdentity({
+  thread,
+  kind,
+  resolved,
+  tone,
+}: {
+  thread: PluginSidebarThread;
+  kind: ReturnType<typeof rowState>["kind"];
+  resolved: ReturnType<typeof resolveThreadStatus>;
+  tone: (typeof ROW_PROMINENCE)[RowProminence];
+}) {
+  return (
+    <>
+      <StatusGlyph
+        kind={kind}
+        indicator={resolved.indicator}
+        rowStatus={resolved.rowStatus}
+        decorative
+        className={tone.status}
+      />
+      <ProviderIcon
+        providerKind="agent"
+        provider={{ id: thread.providerId }}
+        aria-hidden
+        className={cx("size-3.5 shrink-0", tone.provider)}
+      />
+      <span className={cx("pointer-events-none min-w-0 flex-1 truncate", tone.title)}>
+        <ThreadTitle threadId={thread.id} />
+      </span>
+    </>
+  );
+}
+
+function RowActions({
+  thread,
+  target,
+  onOpenChange,
+}: {
+  thread: PluginSidebarThread;
+  target: PluginThreadActionTarget;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <ThreadActionsMenu
+      thread={target}
+      align="start"
+      onOpenChange={onOpenChange}
+      trigger={(props) => (
+        <button
+          type="button"
+          aria-label={`Actions for ${thread.displayTitle}`}
+          {...props}
+          className={cx(
+            "relative flex h-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+            REVEAL_ON_INTENT.row,
+            FOCUS_RING,
+          )}
+        >
+          <Icon name="MoreHorizontal" fallback="Ellipsis" aria-hidden className="size-3.5" />
+        </button>
+      )}
+    />
+  );
+}
+
+function ChildToggle({
+  thread,
+  childCount,
+  isCollapsed,
+  toggleLocked,
+  onToggle,
+}: Pick<ThreadRowProps, "thread" | "childCount" | "isCollapsed" | "toggleLocked" | "onToggle">) {
+  const childLabel = toggleLocked
+    ? `${childCount} sub-threads, kept open: it contains the open thread`
+    : `${isCollapsed ? "Show" : "Hide"} ${childCount} sub-threads`;
+  return (
+    <>
+      {childCount > 0 ? (
+        <button
+          type="button"
+          aria-expanded={!isCollapsed}
+          aria-disabled={toggleLocked || undefined}
+          aria-label={childLabel}
+          title={childLabel}
+          onClick={() => {
+            if (!toggleLocked) onToggle(thread.id);
+          }}
+          className={cx(
+            "relative flex h-5 shrink-0 items-center gap-0.5 rounded px-1 text-muted-foreground tabular-nums hover:bg-sidebar-accent hover:text-sidebar-foreground aria-disabled:cursor-default aria-disabled:opacity-60",
+            META_TEXT,
+            FOCUS_RING,
+          )}
+        >
+          <Icon
+            name={isCollapsed ? "ChevronRight" : "ChevronDown"}
+            fallback="ChevronRight"
+            aria-hidden
+            className="size-3"
+          />
+          {childCount}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function NotificationButton({ thread }: { thread: PluginSidebarThread }) {
+  const sdk = useSdk();
+  const [updatingNotifications, setUpdatingNotifications] = useState(false);
+  const [notificationError, setNotificationError] = useState(false);
+  return (
+    <>
+      {thread.parentThreadId ? (
+        <button
+          type="button"
+          disabled={updatingNotifications}
+          aria-label={`Parent notifications: ${thread.parentNotifications}. Click to change`}
+          title={
+            notificationError
+              ? "Could not update parent notifications; try again"
+              : `Parent notifications: ${thread.parentNotifications} (click to change)`
+          }
+          onClick={async () => {
+            const next =
+              thread.parentNotifications === "auto"
+                ? "stuck"
+                : thread.parentNotifications === "stuck"
+                  ? "off"
+                  : "auto";
+            setUpdatingNotifications(true);
+            setNotificationError(false);
+            try {
+              await sdk.threads.update({ threadId: thread.id, parentNotifications: next });
+            } catch {
+              setNotificationError(true);
+            } finally {
+              setUpdatingNotifications(false);
+            }
+          }}
+          className={cx(
+            "relative flex size-5 shrink-0 items-center justify-center rounded hover:bg-sidebar-accent disabled:opacity-50",
+            thread.parentNotifications === "stuck"
+              ? "text-green-500"
+              : thread.parentNotifications === "auto"
+                ? "text-warning-text"
+                : "text-muted-foreground",
+            FOCUS_RING,
+          )}
+        >
+          <Icon
+            name={
+              thread.parentNotifications === "off"
+                ? "BellOff"
+                : thread.parentNotifications === "stuck"
+                  ? "BellRing"
+                  : "Bell"
+            }
+            fallback="Bell"
+            aria-hidden
+            className="size-3.5"
+          />
+        </button>
+      ) : null}
+    </>
+  );
+}
 
 /**
  * Relative age of the row's last activity. Only this label reads the shared
