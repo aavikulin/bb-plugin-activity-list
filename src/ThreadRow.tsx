@@ -178,6 +178,7 @@ export const ThreadRow = memo(function ThreadRow({
   return (
     <ThreadActionsContextMenu thread={target} onOpenChange={setContextMenuOpen}>
       <div
+        data-drag-thread-id={thread.id}
         data-active={isActive || undefined}
         data-origin={nonUserOrigin ?? undefined}
         className={cx(

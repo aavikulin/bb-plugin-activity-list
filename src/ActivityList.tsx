@@ -54,9 +54,9 @@ function useThreadDrag(
     function targetAt(x: number, y: number): DropTarget | null {
       const element = document
         .elementFromPoint(x, y)
-        ?.closest<HTMLElement>("[data-sidebar-thread-id], [data-drop-project-id]");
+        ?.closest<HTMLElement>("[data-drag-thread-id], [data-drop-project-id]");
       if (!element || !listRef.current?.contains(element)) return null;
-      const threadId = element.getAttribute("data-sidebar-thread-id");
+      const threadId = element.getAttribute("data-drag-thread-id");
       const projectId = element.getAttribute("data-drop-project-id");
       return threadId
         ? { kind: "thread", id: threadId }
@@ -82,7 +82,7 @@ function useThreadDrag(
         target?.kind === "thread" ? threads.find((thread) => thread.id === target.id) : undefined;
       const element = document
         .elementFromPoint(event.clientX, event.clientY)
-        ?.closest<HTMLElement>("[data-sidebar-thread-id]");
+        ?.closest<HTMLElement>("[data-drag-thread-id]");
       const rect = element?.getBoundingClientRect();
       const edge =
         rect &&
@@ -256,8 +256,10 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
       className="flex min-h-full flex-col gap-1 px-2 pb-3 text-sm"
       onPointerDownCapture={(event) => {
         if (event.button !== 0 || event.pointerType !== "mouse") return;
-        const anchor = (event.target as Element).closest<HTMLElement>("[data-sidebar-thread-id]");
-        const id = anchor?.getAttribute("data-sidebar-thread-id");
+        const element = event.target as Element;
+        if (element.closest("button, [role=button], input, textarea")) return;
+        const row = element.closest<HTMLElement>("[data-drag-thread-id]");
+        const id = row?.getAttribute("data-drag-thread-id");
         if (id)
           drag.current = {
             id,
@@ -385,11 +387,10 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
                 ) : null}
                 <fieldset
                   className="min-w-0"
-                  draggable={group.kind === "project"}
                   onDragStart={(event) => {
                     if (
                       group.kind !== "project" ||
-                      (event.target as Element).closest("[data-sidebar-thread-id]")
+                      !(event.target as Element).closest("[data-drop-project-id]")
                     ) {
                       event.preventDefault();
                       return;
