@@ -1,6 +1,7 @@
 // Per-client list choices: collapsed groups and rows, status filter, and agent visibility.
 // bb's own list keeps these per window too, so localStorage matches its model
 // and needs no backend. Reads go through parsePrefs, which validates them.
+
 import { useCallback, useSyncExternalStore } from "react";
 import {
   DEFAULT_PREFS,
@@ -9,6 +10,7 @@ import {
   parsePrefs,
   type StatusFilter,
 } from "./prefs-parse.ts";
+import { setProjectParent } from "./project-tree.ts";
 
 /** Versioned so a future shape change can ignore old data instead of misreading it. */
 const STORAGE_KEY = "bb-plugin-activity-list:prefs:v1";
@@ -81,5 +83,26 @@ export function useListPrefs() {
   const setShowAgentThreads = useCallback((showAgentThreads: boolean) => {
     write({ ...snapshot(), showAgentThreads });
   }, []);
-  return { prefs, toggleGroup, toggleThread, setFilter, setShowAgentThreads };
+  const moveProject = useCallback((id: string, parent: string | null) => {
+    const current = snapshot();
+    write({ ...current, projectParents: setProjectParent(current.projectParents, id, parent) });
+  }, []);
+  const reorder = useCallback(
+    (
+      kind: "projectOrder" | "threadOrder",
+      ids: readonly string[],
+      id: string,
+      target: string,
+      after: boolean,
+    ) => {
+      const current = snapshot();
+      const order = [...new Set([...current[kind], ...ids])].filter((value) => value !== id);
+      const index = order.indexOf(target);
+      if (index < 0) return;
+      order.splice(index + (after ? 1 : 0), 0, id);
+      write({ ...current, [kind]: order.slice(0, MAX_IDS) });
+    },
+    [],
+  );
+  return { prefs, reorder, moveProject, toggleGroup, toggleThread, setFilter, setShowAgentThreads };
 }

@@ -26,7 +26,7 @@
   },
   "bb": {
     "name": "Activity list",
-    "description": "bb's sidebar thread list, sorted by activity, with colored status cues for threads that need input, run, fail, or have unread results.",
+    "description": "bb's sidebar thread list, with manual ordering and colored status cues for threads that need input, run, fail, or have unread results.",
     "branding": {
       "icon": "./assets/icon.svg"
     },

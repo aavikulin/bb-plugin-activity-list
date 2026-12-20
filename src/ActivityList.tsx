@@ -25,6 +25,7 @@ import {
 import { EMPTY_ORIGINS } from "./origin.ts";
 import { originRpcContract } from "./origin-contract.ts";
 import { useListPrefs } from "./prefs.ts";
+import { setProjectParent } from "./project-tree.ts";
 import { cx, FOCUS_RING } from "./ui.ts";
 
 /** Inline action link style shared by the empty status-filter notice buttons. */
@@ -33,7 +34,16 @@ const EMPTY_NOTICE_ACTION_CLASS = cx(
   FOCUS_RING,
 );
 
-function useThreadDrag(threads: ReturnType<typeof useSidebarThreads>["threads"]) {
+function useThreadDrag(
+  threads: ReturnType<typeof useSidebarThreads>["threads"],
+  reorder: (
+    kind: "threadOrder",
+    ids: readonly string[],
+    id: string,
+    target: string,
+    after: boolean,
+  ) => void,
+) {
   const sdk = useSdk();
   const listRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; x: number; y: number; pointerId: number } | null>(null);
@@ -67,6 +77,41 @@ function useThreadDrag(threads: ReturnType<typeof useSidebarThreads>["threads"])
       drag.current = null;
       setDropTarget(null);
       const target = targetAt(event.clientX, event.clientY);
+      const source = threads.find((thread) => thread.id === current.id);
+      const destination =
+        target?.kind === "thread" ? threads.find((thread) => thread.id === target.id) : undefined;
+      const element = document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest<HTMLElement>("[data-sidebar-thread-id]");
+      const rect = element?.getBoundingClientRect();
+      const edge =
+        rect &&
+        (event.clientY < rect.top + rect.height * 0.3 ||
+          event.clientY > rect.bottom - rect.height * 0.3);
+      if (
+        Math.hypot(event.clientX - current.x, event.clientY - current.y) >= 6 &&
+        source &&
+        destination &&
+        source.id !== destination.id &&
+        source.projectId === destination.projectId &&
+        source.parentThreadId === destination.parentThreadId &&
+        source.isPinned === destination.isPinned &&
+        rect &&
+        edge
+      ) {
+        reorder(
+          "threadOrder",
+          threads.map((thread) => thread.id).sort(),
+          source.id,
+          destination.id,
+          event.clientY > rect.top + rect.height / 2,
+        );
+        suppressClick.current = true;
+        setTimeout(() => {
+          suppressClick.current = false;
+        }, 0);
+        return;
+      }
       if (
         Math.hypot(event.clientX - current.x, event.clientY - current.y) < 6 ||
         !target ||
@@ -101,7 +146,7 @@ function useThreadDrag(threads: ReturnType<typeof useSidebarThreads>["threads"])
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", cancel);
     };
-  }, [sdk, threads]);
+  }, [sdk, threads, reorder]);
   useEffect(() => {
     const root = listRef.current;
     const attribute =
@@ -118,22 +163,48 @@ function useThreadDrag(threads: ReturnType<typeof useSidebarThreads>["threads"])
 /** The slot's root: filter bar, Pinned, then project groups by activity. */
 export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListProps) {
   const { status, threads, projects } = useSidebarThreads();
-  const { listRef, drag, suppressClick, dragError } = useThreadDrag(threads);
+
   const { data: originData, isLoading: originsLoading } = useRpcQuery({
     contract: originRpcContract,
     method: "listOrigins",
     input: null,
   });
   const storedOrigins = originData?.origins ?? EMPTY_ORIGINS;
-  const { prefs, toggleGroup, toggleThread, setFilter, setShowAgentThreads } = useListPrefs();
+  const { prefs, reorder, moveProject, toggleGroup, toggleThread, setFilter, setShowAgentThreads } =
+    useListPrefs();
+  const { listRef, drag, suppressClick, dragError } = useThreadDrag(threads, reorder);
+  const [draggedProject, setDraggedProject] = useState<string | null>(null);
+  const [projectDrop, setProjectDrop] = useState<{
+    id: string;
+    position: "before" | "after" | "inside";
+  } | null>(null);
   const visibleThreads = useMemo(
     () => selectVisibleThreads(threads, storedOrigins, prefs.showAgentThreads),
     [threads, storedOrigins, prefs.showAgentThreads],
   );
-  const groups = useMemo(
-    () => buildGroups(visibleThreads.visible, projects),
-    [visibleThreads.visible, projects],
-  );
+  const groups = useMemo(() => {
+    const result = buildGroups(visibleThreads.visible, projects);
+    const compare = (order: readonly string[]) => (a: string, b: string) => {
+      const ai = order.indexOf(a);
+      const bi = order.indexOf(b);
+      return (
+        (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi) ||
+        a.localeCompare(b)
+      );
+    };
+    const threadCompare = compare(prefs.threadOrder);
+    const sortNodes = (nodes: typeof result.pinned.roots) => {
+      nodes.sort((a, b) => threadCompare(a.thread.id, b.thread.id));
+      for (const node of nodes) sortNodes(node.children);
+    };
+    for (const group of [result.pinned, ...result.projects]) {
+      sortNodes(group.roots);
+      group.threads.sort((a, b) => threadCompare(a.id, b.id));
+    }
+    const projectCompare = compare(prefs.projectOrder);
+    result.projects.sort((a, b) => projectCompare(a.key, b.key));
+    return result;
+  }, [visibleThreads.visible, projects, prefs.threadOrder, prefs.projectOrder]);
   const rows = useRowContext(
     activeThreadId,
     prefs.collapsedThreads,
@@ -202,17 +273,138 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
         onShowAgents={() => setShowAgentThreads(true)}
         onShowAll={() => setFilter("all")}
       />
-      {renderGroups(groups, activeThread).map((group) => (
-        <GroupSection
-          key={group.key}
-          group={group}
-          filter={filter}
-          collapsed={collapsedGroups.has(group.key)}
-          activeThread={activeThread}
-          rows={rows}
-          onToggleGroup={toggleGroup}
-        />
-      ))}
+      {(() => {
+        const all = renderGroups(groups, activeThread);
+        const ids = new Set(
+          all.filter((group) => group.kind === "project").map((group) => group.key),
+        );
+        const parents = new Map(
+          prefs.projectParents.filter(([child, parent]) => ids.has(child) && ids.has(parent)),
+        );
+        const render = (parent: string | null, depth: number): React.ReactNode =>
+          all
+            .filter((group) => (parents.get(group.key) ?? null) === parent)
+            .map((group) => (
+              <fieldset
+                key={group.key}
+                className="relative min-w-0"
+                style={{ marginLeft: depth ? 12 : 0 }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                    setProjectDrop(null);
+                }}
+                onDragOver={(event) => {
+                  if (!draggedProject || group.kind !== "project") return;
+                  if (draggedProject === group.key) {
+                    event.stopPropagation();
+                    setProjectDrop(null);
+                    return;
+                  }
+                  const header = (event.target as Element).closest<HTMLElement>(
+                    "[data-drop-project-id]",
+                  );
+                  if (header?.getAttribute("data-drop-project-id") !== group.key) {
+                    event.stopPropagation();
+                    setProjectDrop(null);
+                    return;
+                  }
+                  const rect = header.getBoundingClientRect();
+                  const sameParent =
+                    (parents.get(draggedProject) ?? null) === (parents.get(group.key) ?? null);
+                  const position =
+                    sameParent && event.clientY < rect.top + rect.height * 0.3
+                      ? "before"
+                      : sameParent && event.clientY > rect.bottom - rect.height * 0.3
+                        ? "after"
+                        : "inside";
+                  if (
+                    position === "inside" &&
+                    ((parents.get(draggedProject) ?? null) === group.key ||
+                      setProjectParent(prefs.projectParents, draggedProject, group.key) ===
+                        prefs.projectParents)
+                  ) {
+                    event.stopPropagation();
+                    setProjectDrop(null);
+                    return;
+                  }
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.dataTransfer.dropEffect = "move";
+                  setProjectDrop((current) =>
+                    current?.id === group.key && current.position === position
+                      ? current
+                      : { id: group.key, position },
+                  );
+                }}
+                onDrop={(event) => {
+                  if (!draggedProject || projectDrop?.id !== group.key) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (projectDrop.position === "inside") moveProject(draggedProject, group.key);
+                  else
+                    reorder(
+                      "projectOrder",
+                      all.filter((item) => item.kind === "project").map((item) => item.key),
+                      draggedProject,
+                      group.key,
+                      projectDrop.position === "after",
+                    );
+                  setProjectDrop(null);
+                  setDraggedProject(null);
+                }}
+              >
+                {projectDrop?.id === group.key && projectDrop.position === "before" ? (
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 rounded bg-primary"
+                  />
+                ) : null}
+                <fieldset
+                  className="min-w-0"
+                  draggable={group.kind === "project"}
+                  onDragStart={(event) => {
+                    if (
+                      group.kind !== "project" ||
+                      (event.target as Element).closest("[data-sidebar-thread-id]")
+                    ) {
+                      event.preventDefault();
+                      return;
+                    }
+                    event.stopPropagation();
+                    event.dataTransfer.setData("text/plain", group.key);
+                    setDraggedProject(group.key);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedProject(null);
+                    setProjectDrop(null);
+                  }}
+                >
+                  <GroupSection
+                    group={group}
+                    projectDropInside={
+                      projectDrop?.id === group.key && projectDrop.position === "inside"
+                    }
+                    filter={filter}
+                    collapsed={collapsedGroups.has(group.key)}
+                    activeThread={activeThread}
+                    rows={rows}
+                    onToggleGroup={toggleGroup}
+                    onMoveToRoot={
+                      parents.has(group.key) ? () => moveProject(group.key, null) : undefined
+                    }
+                  />
+                </fieldset>
+                {!collapsedGroups.has(group.key) ? render(group.key, depth + 1) : null}
+                {projectDrop?.id === group.key && projectDrop.position === "after" ? (
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-0.5 rounded bg-primary"
+                  />
+                ) : null}
+              </fieldset>
+            ));
+        return render(null, 0);
+      })()}
     </div>
   );
 }

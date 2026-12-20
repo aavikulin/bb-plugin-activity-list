@@ -2,8 +2,10 @@
 // so scripts/smoke.ts can test it under plain Node. Stored values are
 // untrusted (another version, a manual edit), so every field is validated via
 // own-property reads and falls back to its default.
+
 import { ROLLUP_KINDS, type StatusFilter, type StatusKind } from "./model.ts";
 import { isPlainRecord, readOwnField } from "./origin.ts";
+import { type ProjectParents, parseProjectParents } from "./project-tree.ts";
 
 /** Bounds stored id lists so a corrupt or hostile value cannot grow without limit. */
 export const MAX_IDS = 5_000;
@@ -14,6 +16,9 @@ export type { StatusFilter } from "./model.ts";
 
 /** What the list keeps per client: collapsed keys/ids, status filter, and agent visibility. */
 export interface ListPrefs {
+  projectParents: ProjectParents;
+  projectOrder: readonly string[];
+  threadOrder: readonly string[];
   collapsedGroups: readonly string[];
   collapsedThreads: readonly string[];
   filter: StatusFilter;
@@ -23,6 +28,9 @@ export interface ListPrefs {
 
 /** Fresh-client state, and the fallback for missing or invalid stored prefs. */
 export const DEFAULT_PREFS: ListPrefs = {
+  projectParents: [],
+  projectOrder: [],
+  threadOrder: [],
   collapsedGroups: [],
   collapsedThreads: [],
   filter: "all",
@@ -61,6 +69,9 @@ export function parsePrefs(raw: string | null): ListPrefs {
     const value: unknown = JSON.parse(raw);
     if (!isPlainRecord(value)) return DEFAULT_PREFS;
     return {
+      projectOrder: readIds(readOwnField(value, "projectOrder")),
+      threadOrder: readIds(readOwnField(value, "threadOrder")),
+      projectParents: parseProjectParents(readOwnField(value, "projectParents")),
       collapsedGroups: readIds(readOwnField(value, "collapsedGroups")),
       collapsedThreads: readIds(readOwnField(value, "collapsedThreads")),
       filter: readFilter(readOwnField(value, "filter")),

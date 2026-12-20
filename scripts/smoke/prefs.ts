@@ -1,9 +1,30 @@
 // Smoke checks for untrusted localStorage preference parsing and fallbacks.
 import assert from "node:assert/strict";
 import { DEFAULT_PREFS, parsePrefs } from "../../src/prefs-parse.ts";
+import { setProjectParent } from "../../src/project-tree.ts";
 import type { SmokeCheck } from "./fixtures.ts";
 
 export const prefsChecks: readonly SmokeCheck[] = [
+  [
+    "project nesting rejects cycles and can be removed",
+    () => {
+      const parents = setProjectParent(setProjectParent([], "b", "a"), "c", "b");
+      assert.deepEqual(setProjectParent(parents, "a", "c"), parents);
+      assert.deepEqual(setProjectParent(parents, "b", null), [["c", "b"]]);
+      assert.deepEqual(
+        parsePrefs(
+          JSON.stringify({
+            projectParents: [
+              ["b", "a"],
+              ["a", "b"],
+              [1, "a"],
+            ],
+          }),
+        ).projectParents,
+        [["b", "a"]],
+      );
+    },
+  ],
   [
     "stored prefs are validated and fall back on bad data",
     () => {
@@ -12,7 +33,15 @@ export const prefsChecks: readonly SmokeCheck[] = [
       assert.deepEqual(parsePrefs("[]"), DEFAULT_PREFS);
       assert.deepEqual(
         parsePrefs(JSON.stringify({ collapsedGroups: ["a", 3, ""], filter: "rm -rf" })),
-        { collapsedGroups: ["a"], collapsedThreads: [], filter: "all", showAgentThreads: false },
+        {
+          projectParents: [],
+          projectOrder: [],
+          threadOrder: [],
+          collapsedGroups: ["a"],
+          collapsedThreads: [],
+          filter: "all",
+          showAgentThreads: false,
+        },
       );
       assert.equal(parsePrefs(JSON.stringify({ filter: "needs-input" })).filter, "needs-input");
       assert.equal(parsePrefs(JSON.stringify({ showAgentThreads: true })).showAgentThreads, true);

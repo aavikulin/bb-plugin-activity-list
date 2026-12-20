@@ -3,9 +3,9 @@
 A sidebar thread list for [bb](https://getbb.app) that keeps bb's look and
 adds four things:
 
-- **Sort by activity.** Projects and threads sort by their latest activity,
-  newest first, and move live as agents work. A busy sub-thread lifts its
-  parent. Empty projects go last.
+- **Manual order.** Projects and threads stay in place as activity changes.
+  Drag an item to the top or bottom edge of a sibling to reorder it; drag to
+  the middle to nest it. The order is saved in this client.
 - **Colored status cues.** Each row shows its state: needs input, failed,
   working (bb's own running glyph), queued, background work, unread, draft,
   or idle. All colors come from the active bb theme. Rows that block on you
@@ -33,14 +33,13 @@ adds four things:
   (`needs-input` and `failed`) take precedence for the row background, and
   those states plus plugin error row statuses always render at full contrast.
 - **Roll-ups and filters.** Group headers count the states inside, also when
-  collapsed. Chips at the top filter the list to one state; counts and activity
-  sorting reflect only visible threads while agent threads are hidden. The
-  right-aligned `Bot` chip toggles agent-created threads, and the `?` chip
-  shows a legend for both status glyphs and creator cues.
+  collapsed. Chips at the top filter the list to one state; counts reflect
+  only visible threads while agent threads are hidden. The right-aligned `Bot`
+  chip toggles agent-created threads, and the `?` chip shows a legend for both
+  status glyphs and creator cues.
 
 bb's thread menu, right-click menu, rename dialog, keyboard shortcuts, and
-split drag work as in bb's own list. Pinned threads sort by activity too, not
-by the manual pin order bb's list keeps.
+split drag work as in bb's own list. Pinned threads have their own manual order.
 
 ## Install
 

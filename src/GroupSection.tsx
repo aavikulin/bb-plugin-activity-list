@@ -49,22 +49,26 @@ export interface RowContext {
 /** One group, the list-wide filter, and this group's saved collapse state. */
 export interface GroupSectionProps {
   group: Group;
+  projectDropInside?: boolean;
   filter: StatusFilter;
   collapsed: boolean;
   /** Currently open thread; kept in its owning group if visible, even when collapsed, filtered, or toggled off. */
   activeThread: Thread | null;
   rows: RowContext;
   onToggleGroup: (key: string) => void;
+  onMoveToRoot?: (() => void) | undefined;
 }
 
 /** One group: header with roll-up counts, then the body groupView picks. */
 export function GroupSection({
   group,
+  projectDropInside,
   filter,
   collapsed,
   activeThread,
   rows,
   onToggleGroup,
+  onMoveToRoot,
 }: GroupSectionProps) {
   const { activeThreadId } = rows;
   // Walked over this group's threads only: a parent chain through an archived,
@@ -94,11 +98,13 @@ export function GroupSection({
     <section aria-label={projectName(group)} className="flex flex-col">
       <GroupHeader
         group={group}
+        projectDropInside={projectDropInside}
         expanded={expanded}
         toggleLocked={toggleLocked}
         isEmpty={group.threads.length === 0 && body.length === 0}
         onToggleGroup={onToggleGroup}
         onNavigate={rows.onNavigate}
+        onMoveToRoot={onMoveToRoot}
       />
       {body.length > 0 ? <div className="flex flex-col">{body}</div> : null}
     </section>
@@ -108,37 +114,50 @@ export function GroupSection({
 /** Inputs of a group header: the group plus the toggle state groupView chose. */
 interface GroupHeaderProps {
   group: Group;
+  projectDropInside?: boolean | undefined;
   expanded: boolean;
   toggleLocked: boolean;
   isEmpty: boolean;
   onToggleGroup: (key: string) => void;
   onNavigate: () => void;
+  onMoveToRoot?: (() => void) | undefined;
 }
 
 /** Group header: collapse toggle with the name, roll-up counts, and "+" for projects. */
 function GroupHeader({
   group,
+  projectDropInside,
   expanded,
   toggleLocked,
   isEmpty,
   onToggleGroup,
   onNavigate,
+  onMoveToRoot,
 }: GroupHeaderProps) {
   const navigate = useBbNavigate();
   const name = projectName(group);
   return (
     <div
       data-drop-project-id={group.kind === "pinned" ? undefined : group.key}
+      data-project-drop-inside={projectDropInside || undefined}
       className={cx(
         "group/header relative flex h-7 items-center rounded-md pr-1 pl-1 hover:bg-sidebar-accent/60 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary",
+        "data-[project-drop-inside=true]:ring-2 data-[project-drop-inside=true]:ring-primary",
         HEADER_GAP,
       )}
     >
       <button
         type="button"
         aria-expanded={expanded}
+        draggable={group.kind === "project"}
         aria-disabled={toggleLocked || undefined}
-        title={toggleLocked ? LOCKED_TOGGLE_TITLE : undefined}
+        title={
+          toggleLocked
+            ? LOCKED_TOGGLE_TITLE
+            : group.kind === "project"
+              ? "Drag to nest under another project"
+              : undefined
+        }
         onClick={() => {
           if (!toggleLocked) onToggleGroup(group.key);
         }}
@@ -162,6 +181,17 @@ function GroupHeader({
           {name}
         </span>
       </button>
+      {onMoveToRoot ? (
+        <button
+          type="button"
+          title="Move project to top level"
+          aria-label={`Move ${name} to top level`}
+          onClick={onMoveToRoot}
+          className="text-xs text-muted-foreground"
+        >
+          ↰
+        </button>
+      ) : null}
       <RollupChips counts={group.counts} />
       <DeleteProject group={group} name={name} />
       {group.kind === "project" ? (

@@ -283,16 +283,6 @@ function groupKeyForThread(thread: Pick<ModelThread, "isPinned" | "projectId">):
   return thread.isPinned ? PINNED_GROUP_KEY : thread.projectId;
 }
 
-/** Newest first; the title breaks ties so equal times never swap on re-render. */
-function compareByActivity(aAt: number, a: ModelThread, bAt: number, b: ModelThread): number {
-  return bAt - aAt || a.displayTitle.localeCompare(b.displayTitle) || a.id.localeCompare(b.id);
-}
-
-/** Sibling order in a tree: by subtree activity, so a busy child lifts its parent. */
-function compareNodes(a: ThreadNode, b: ThreadNode): number {
-  return compareByActivity(a.activityAt, a.thread, b.activityAt, b.thread);
-}
-
 /** Threads bb's own list shows: not internal helper threads, not archived. */
 function isVisibleThread(thread: Pick<ModelThread, "isHidden" | "isArchived">): boolean {
   return !thread.isHidden && !thread.isArchived;
@@ -367,9 +357,7 @@ export function threadsWithStatus<T extends ModelThread>(
   group: ProjectGroup<T>,
   kind: StatusKind,
 ): T[] {
-  return group.threads
-    .filter((thread) => threadStatus(thread) === kind)
-    .sort((a, b) => compareByActivity(threadActivityAt(a), a, threadActivityAt(b), b));
+  return group.threads.filter((thread) => threadStatus(thread) === kind);
 }
 
 /** The filter bar's choices: everything, or one status class. */
@@ -480,7 +468,7 @@ export function buildTrees<T extends ModelThread>(threads: readonly T[]): Thread
     else roots.push(node);
   }
   for (const root of roots) settle(root);
-  roots.sort(compareNodes);
+  roots.sort((a, b) => a.thread.id.localeCompare(b.thread.id));
   return roots;
 }
 
@@ -509,7 +497,7 @@ function settle(node: ThreadNode): number {
   for (const child of node.children) {
     node.activityAt = Math.max(node.activityAt, settle(child));
   }
-  node.children.sort(compareNodes);
+  node.children.sort((a, b) => a.thread.id.localeCompare(b.thread.id));
   return node.activityAt;
 }
 
@@ -548,12 +536,7 @@ export function buildGroups<T extends ModelThread>(
       groups.push(makeGroup({ kind: "pending", project: null }, projectId, list));
   }
 
-  groups.sort(
-    (a, b) =>
-      b.activityAt - a.activityAt ||
-      projectName(a).localeCompare(projectName(b)) ||
-      a.key.localeCompare(b.key),
-  );
+  groups.sort((a, b) => a.key.localeCompare(b.key));
   return {
     pinned: makeGroup({ kind: "pinned", project: null }, PINNED_GROUP_KEY, pinnedThreads),
     projects: groups,
@@ -592,7 +575,7 @@ function makeGroup<T extends ModelThread>(
     key,
     roots,
     threads,
-    activityAt: roots[0]?.activityAt ?? 0,
+    activityAt: Math.max(0, ...roots.map((root) => root.activityAt)),
     counts: countStatuses(threads.map(threadStatus)),
   };
 }

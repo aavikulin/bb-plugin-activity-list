@@ -45,7 +45,7 @@ export const modelChecks: readonly SmokeCheck[] = [
     },
   ],
   [
-    "projects sort by latest activity, not by creation order",
+    "projects keep a stable order regardless of activity",
     () => {
       const projects = [
         { id: "old", name: "Old", isPersonal: false },
@@ -58,12 +58,12 @@ export const modelChecks: readonly SmokeCheck[] = [
       );
       assert.deepEqual(
         groups.map((group) => group.key),
-        ["busy", "old", "empty"],
+        ["busy", "empty", "old"],
       );
     },
   ],
   [
-    "threads sort newest first and a busy child lifts its parent",
+    "threads keep a stable order with children nested",
     () => {
       const { projects: groups } = buildGroups(
         [
@@ -82,13 +82,13 @@ export const modelChecks: readonly SmokeCheck[] = [
     },
   ],
   [
-    "attention time counts as activity",
+    "attention time does not change order",
     () => {
       const { projects: groups } = buildGroups(
         [thread("x", "p", 100), thread("y", "p", 200, { latestAttentionAt: NOW - MINUTE_MS })],
         [{ id: "p", name: "P", isPersonal: false }],
       );
-      assert.equal(groups[0]?.roots[0]?.thread.id, "y");
+      assert.equal(groups[0]?.roots[0]?.thread.id, "x");
     },
   ],
   [
@@ -310,7 +310,7 @@ export const modelChecks: readonly SmokeCheck[] = [
     },
   ],
   [
-    "a status filter lists matching threads flat, newest first, ties by title",
+    "a status filter preserves matching thread order",
     () => {
       const { projects: groups } = buildGroups(
         [
@@ -326,7 +326,7 @@ export const modelChecks: readonly SmokeCheck[] = [
       assert.equal(group.kind, "project");
       assert.deepEqual(
         threadsWithStatus(group, "unread").map((t) => t.id),
-        ["z", "a", "b"],
+        ["b", "a", "z"],
       );
       assert.equal(group.counts.get("unread"), 3);
       assert.equal(group.counts.get("working"), 1);
@@ -354,7 +354,7 @@ export const modelChecks: readonly SmokeCheck[] = [
       // Visible open thread does not duplicate in roots.
       assert.deepEqual(
         expandedView?.mode === "tree" ? expandedView.roots.map((n) => n.thread.id) : [],
-        ["busy", "open", "done"],
+        ["busy", "done", "open"],
       );
       // The header agrees with the body: closed when collapsed, locked open under a filter.
       assert.equal(groupView(group, "all", true, open)?.expanded, false);
@@ -507,9 +507,9 @@ export const modelChecks: readonly SmokeCheck[] = [
       assert.equal(shownGroups.counts.get("working"), 2);
       const p1Shown = shownGroups.projects.find((g) => g.key === "p1");
       assert.ok(p1Shown);
-      assert.equal(p1Shown.roots[0]?.thread.id, "u_parent");
-      assert.equal(p1Shown.roots[0]?.children[0]?.thread.id, "a_child");
-      assert.equal(p1Shown.roots[0]?.children[0]?.children[0]?.thread.id, "u_fork_of_agent");
+      assert.equal(p1Shown.roots[1]?.thread.id, "u_parent");
+      assert.equal(p1Shown.roots[1]?.children[0]?.thread.id, "a_child");
+      assert.equal(p1Shown.roots[1]?.children[0]?.children[0]?.thread.id, "u_fork_of_agent");
     },
   ],
   [
