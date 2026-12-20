@@ -61,12 +61,41 @@ function useThreadDrag(
     after: boolean,
   ) => void,
 ) {
-  const sdk = useSdk();
   const listRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; x: number; y: number; pointerId: number } | null>(null);
   const suppressClick = useRef(false);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [dragError, setDragError] = useState<string | null>(null);
+  useThreadDragEvents(threads, reorder, listRef, drag, suppressClick, setDropTarget, setDragError);
+  useEffect(() => {
+    const root = listRef.current;
+    const attribute =
+      dropTarget?.kind === "project" ? "data-drop-project-id" : "data-sidebar-thread-id";
+    const target =
+      dropTarget &&
+      root?.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(dropTarget.id)}"]`);
+    target?.setAttribute("data-drop-target", "true");
+    return () => target?.removeAttribute("data-drop-target");
+  }, [dropTarget]);
+  return { listRef, drag, suppressClick, dragError };
+}
+
+function useThreadDragEvents(
+  threads: ReturnType<typeof useSidebarThreads>["threads"],
+  reorder: (
+    kind: "threadOrder",
+    ids: readonly string[],
+    id: string,
+    target: string,
+    after: boolean,
+  ) => void,
+  listRef: React.RefObject<HTMLDivElement | null>,
+  drag: React.MutableRefObject<{ id: string; x: number; y: number; pointerId: number } | null>,
+  suppressClick: React.MutableRefObject<boolean>,
+  setDropTarget: React.Dispatch<React.SetStateAction<DropTarget | null>>,
+  setDragError: React.Dispatch<React.SetStateAction<string | null>>,
+) {
+  const sdk = useSdk();
   useEffect(() => {
     function targetAt(x: number, y: number): DropTarget | null {
       const element = document
@@ -107,9 +136,9 @@ function useThreadDrag(
           event.clientY > rect.bottom - rect.height * 0.3);
       if (
         Math.hypot(event.clientX - current.x, event.clientY - current.y) >= 6 &&
+        canReorderThreads(source, destination) &&
         source &&
         destination &&
-        canReorderThreads(source, destination) &&
         rect &&
         edge
       ) {
@@ -162,18 +191,7 @@ function useThreadDrag(
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", cancel);
     };
-  }, [sdk, threads, reorder]);
-  useEffect(() => {
-    const root = listRef.current;
-    const attribute =
-      dropTarget?.kind === "project" ? "data-drop-project-id" : "data-sidebar-thread-id";
-    const target =
-      dropTarget &&
-      root?.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(dropTarget.id)}"]`);
-    target?.setAttribute("data-drop-target", "true");
-    return () => target?.removeAttribute("data-drop-target");
-  }, [dropTarget]);
-  return { listRef, drag, suppressClick, dragError };
+  }, [sdk, threads, reorder, listRef, drag, suppressClick, setDropTarget, setDragError]);
 }
 
 /** The slot's root: filter bar, Pinned, then project groups by activity. */

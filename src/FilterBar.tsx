@@ -64,40 +64,13 @@ export function FilterBar({
   agentCount: number;
   onShowAgentThreadsChange: (show: boolean) => void;
 }) {
-  // The selected chip stays even at zero, so the user can see and clear it.
-  const present = ROLLUP_KINDS.filter((kind) => (counts.get(kind) ?? 0) > 0 || kind === filter);
   const [showLegend, setShowLegend] = useState(false);
   const navigation = useSidebarNavigation();
   const search = navigation.items.find((item) => item.action.kind === "search-threads");
   const agentToggle = agentToggleCopy(showAgentThreads, agentCount);
   return (
     <>
-      {hosts.length > 0 ? (
-        <fieldset
-          aria-label="Filter by machine"
-          className="m-0 flex min-w-0 flex-wrap items-center gap-1 border-0 px-1 pt-1"
-        >
-          <FilterChip
-            active={hostId === null}
-            onClick={() => onHostChange(null)}
-            label="All machines"
-          >
-            All
-          </FilterChip>
-          {hosts.map(([id, name]) => (
-            <FilterChip
-              key={id}
-              active={hostId === id}
-              onClick={() => onHostChange(id)}
-              label={`Machine: ${name}`}
-            >
-              {name.endsWith(".hosted-by.u1host.com")
-                ? name.slice(0, -".hosted-by.u1host.com".length)
-                : name}
-            </FilterChip>
-          ))}
-        </fieldset>
-      ) : null}
+      <HostFilter hosts={hosts} hostId={hostId} onHostChange={onHostChange} />
       {/* A plain group of toggle buttons, each its own Tab stop; a toolbar
           role would promise arrow-key focus this bar does not have. */}
       <fieldset
@@ -111,17 +84,7 @@ export function FilterBar({
         >
           All
         </FilterChip>
-        {present.map((kind) => (
-          <FilterChip
-            key={kind}
-            active={filter === kind}
-            onClick={() => onFilterChange(filter === kind ? "all" : kind)}
-            label={`${STATUS_LABEL[kind]}: ${counts.get(kind) ?? 0}`}
-          >
-            <StatusGlyph kind={kind} className="scale-90" />
-            <span className="tabular-nums">{counts.get(kind) ?? 0}</span>
-          </FilterChip>
-        ))}
+        <StatusFilters counts={counts} filter={filter} onFilterChange={onFilterChange} />
         {/* Right-aligned orthogonal controls stay separate from mutually-exclusive status chips. */}
         <span className="ml-auto inline-flex shrink-0 items-center gap-1">
           <FilterChip
@@ -181,6 +144,66 @@ export function FilterBar({
       {showLegend ? <StatusLegend /> : null}
     </>
   );
+}
+
+function StatusFilters({
+  counts,
+  filter,
+  onFilterChange,
+}: {
+  counts: ReadonlyMap<StatusKind, number>;
+  filter: StatusFilter;
+  onFilterChange: (filter: StatusFilter) => void;
+}) {
+  const present = ROLLUP_KINDS.filter((kind) => (counts.get(kind) ?? 0) > 0 || kind === filter);
+  return (
+    <>
+      {present.map((kind) => (
+        <FilterChip
+          key={kind}
+          active={filter === kind}
+          onClick={() => onFilterChange(filter === kind ? "all" : kind)}
+          label={`${STATUS_LABEL[kind]}: ${counts.get(kind) ?? 0}`}
+        >
+          <StatusGlyph kind={kind} className="scale-90" />
+          <span className="tabular-nums">{counts.get(kind) ?? 0}</span>
+        </FilterChip>
+      ))}
+    </>
+  );
+}
+
+function HostFilter({
+  hosts,
+  hostId,
+  onHostChange,
+}: {
+  hosts: readonly (readonly [string, string])[];
+  hostId: string | null;
+  onHostChange: (id: string | null) => void;
+}) {
+  return hosts.length > 0 ? (
+    <fieldset
+      aria-label="Filter by machine"
+      className="m-0 flex min-w-0 flex-wrap items-center gap-1 border-0 px-1 pt-1"
+    >
+      <FilterChip active={hostId === null} onClick={() => onHostChange(null)} label="All machines">
+        All
+      </FilterChip>
+      {hosts.map(([id, name]) => (
+        <FilterChip
+          key={id}
+          active={hostId === id}
+          onClick={() => onHostChange(id)}
+          label={`Machine: ${name}`}
+        >
+          {name.endsWith(".hosted-by.u1host.com")
+            ? name.slice(0, -".hosted-by.u1host.com".length)
+            : name}
+        </FilterChip>
+      ))}
+    </fieldset>
+  ) : null;
 }
 
 function FilterChip({
