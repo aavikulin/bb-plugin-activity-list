@@ -5,6 +5,7 @@ import { canDrop } from "../../src/drop-target.ts";
 import {
   ancestorIds,
   buildGroups,
+  compareThreadOrder,
   DAY_MS,
   formatAge,
   groupView,
@@ -27,6 +28,19 @@ import {
 import { IDLE_ACTIVITY, NOW, type SmokeCheck, thread } from "./fixtures.ts";
 
 export const modelChecks: readonly SmokeCheck[] = [
+  [
+    "new threads precede saved order and keep creation order without activity reshuffles",
+    () => {
+      const old = { id: "old", createdAt: 1 };
+      const recent = { id: "recent", createdAt: 2 };
+      const newest = { id: "newest", createdAt: 3 };
+      assert.deepEqual(
+        [old, newest, recent].sort((a, b) => compareThreadOrder(a, b, ["old"])),
+        [newest, recent, old],
+      );
+      assert.ok(compareThreadOrder(old, recent, ["old", "recent"]) < 0);
+    },
+  ],
   [
     "dropping on a thread or its project respects parent relationships",
     () => {

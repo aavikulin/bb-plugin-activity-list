@@ -15,6 +15,7 @@ import { FilterBar } from "./FilterBar.tsx";
 import { FlatThreadRow, GroupSection, useRowContext } from "./GroupSection.tsx";
 import {
   buildGroups,
+  compareThreadOrder,
   hasUnclassifiedVisibleThread,
   renderGroups,
   STATUS_LABEL,
@@ -103,7 +104,9 @@ function useThreadDrag(
       ) {
         reorder(
           "threadOrder",
-          threads.map((thread) => thread.id).sort(),
+          [...threads]
+            .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+            .map((thread) => thread.id),
           source.id,
           destination.id,
           event.clientY > rect.top + rect.height / 2,
@@ -209,14 +212,15 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
         a.localeCompare(b)
       );
     };
-    const threadCompare = compare(prefs.threadOrder);
+    const threadCompare = (a: (typeof hostThreads)[number], b: (typeof hostThreads)[number]) =>
+      compareThreadOrder(a, b, prefs.threadOrder);
     const sortNodes = (nodes: typeof result.pinned.roots) => {
-      nodes.sort((a, b) => threadCompare(a.thread.id, b.thread.id));
+      nodes.sort((a, b) => threadCompare(a.thread, b.thread));
       for (const node of nodes) sortNodes(node.children);
     };
     for (const group of [result.pinned, ...result.projects]) {
       sortNodes(group.roots);
-      group.threads.sort((a, b) => threadCompare(a.id, b.id));
+      group.threads.sort(threadCompare);
     }
     const projectCompare = compare(prefs.projectOrder);
     result.projects.sort((a, b) => projectCompare(a.key, b.key));

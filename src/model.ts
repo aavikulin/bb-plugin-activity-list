@@ -230,6 +230,20 @@ export type ModelThread = Pick<
 /** The project fields the list reads, so the smoke gate can build plain fixtures. */
 export type ModelProject = Pick<PluginSidebarProject, "id" | "name" | "isPersonal">;
 
+/** Unordered threads appear newest first, ahead of the saved manual order. */
+export function compareThreadOrder(
+  a: Pick<PluginSidebarThread, "id" | "createdAt">,
+  b: Pick<PluginSidebarThread, "id" | "createdAt">,
+  order: readonly string[],
+): number {
+  const ai = order.indexOf(a.id);
+  const bi = order.indexOf(b.id);
+  if (ai < 0 && bi < 0) return b.createdAt - a.createdAt || a.id.localeCompare(b.id);
+  if (ai < 0) return -1;
+  if (bi < 0) return 1;
+  return ai - bi;
+}
+
 /**
  * When a thread last did something the user cares about. `updatedAt` moves on
  * messages and status changes; `latestAttentionAt` moves when a turn ends or
