@@ -162,7 +162,17 @@ function useThreadDrag(
 
 /** The slot's root: filter bar, Pinned, then project groups by activity. */
 export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListProps) {
-  const { status, threads, projects } = useSidebarThreads();
+  const { status, threads, projects, experimental_hosts } = useSidebarThreads();
+  const [hostId, setHostId] = useState<string | null>(null);
+  const hosts = useMemo(() => {
+    const result = new Map((experimental_hosts ?? []).map((host) => [host.id, host.name]));
+    for (const thread of threads) if (thread.host) result.set(thread.host.id, thread.host.name);
+    return [...result].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [experimental_hosts, threads]);
+  const hostThreads = useMemo(
+    () => (hostId === null ? threads : threads.filter((thread) => thread.host?.id === hostId)),
+    [threads, hostId],
+  );
 
   const { data: originData, isLoading: originsLoading } = useRpcQuery({
     contract: originRpcContract,
@@ -179,11 +189,15 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
     position: "before" | "after" | "inside";
   } | null>(null);
   const visibleThreads = useMemo(
-    () => selectVisibleThreads(threads, storedOrigins, prefs.showAgentThreads),
-    [threads, storedOrigins, prefs.showAgentThreads],
+    () => selectVisibleThreads(hostThreads, storedOrigins, prefs.showAgentThreads),
+    [hostThreads, storedOrigins, prefs.showAgentThreads],
   );
   const groups = useMemo(() => {
-    const result = buildGroups(visibleThreads.visible, projects);
+    const projectIds = new Set(hostThreads.map((thread) => thread.projectId));
+    const result = buildGroups(
+      visibleThreads.visible,
+      hostId === null ? projects : projects.filter((project) => projectIds.has(project.id)),
+    );
     const compare = (order: readonly string[]) => (a: string, b: string) => {
       const ai = order.indexOf(a);
       const bi = order.indexOf(b);
@@ -204,7 +218,14 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
     const projectCompare = compare(prefs.projectOrder);
     result.projects.sort((a, b) => projectCompare(a.key, b.key));
     return result;
-  }, [visibleThreads.visible, projects, prefs.threadOrder, prefs.projectOrder]);
+  }, [
+    visibleThreads.visible,
+    projects,
+    prefs.threadOrder,
+    prefs.projectOrder,
+    hostThreads,
+    hostId,
+  ]);
   const rows = useRowContext(
     activeThreadId,
     prefs.collapsedThreads,
@@ -228,7 +249,7 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
 
   const { filter, showAgentThreads } = prefs;
   const collapsedGroups = new Set(prefs.collapsedGroups);
-  const activeThread = threads.find((t) => t.id === activeThreadId) ?? null;
+  const activeThread = hostThreads.find((t) => t.id === activeThreadId) ?? null;
   return (
     <div
       ref={listRef}
@@ -259,6 +280,9 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
         </p>
       ) : null}
       <FilterBar
+        hosts={hosts}
+        hostId={hostId}
+        onHostChange={setHostId}
         counts={groups.counts}
         filter={filter}
         onFilterChange={setFilter}
