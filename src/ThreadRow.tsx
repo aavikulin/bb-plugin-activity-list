@@ -343,17 +343,23 @@ function NotificationButton({ thread }: { thread: PluginSidebarThread }) {
   const sdk = useSdk();
   const [updatingNotifications, setUpdatingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState(false);
+  const notificationLabel =
+    thread.parentNotifications === "stuck"
+      ? "Only when the thread is stuck"
+      : thread.parentNotifications === "off"
+        ? "Off"
+        : "Automatic";
   return (
     <>
       {thread.parentThreadId ? (
         <button
           type="button"
           disabled={updatingNotifications}
-          aria-label={`Parent notifications: ${thread.parentNotifications}. Click to change`}
+          aria-label={`Parent notifications: ${notificationLabel}. Click to change`}
           title={
             notificationError
               ? "Could not update parent notifications; try again"
-              : `Parent notifications: ${thread.parentNotifications} (click to change)`
+              : `Parent notifications: ${notificationLabel} (click to change)`
           }
           onClick={async () => {
             const next =
@@ -374,26 +380,24 @@ function NotificationButton({ thread }: { thread: PluginSidebarThread }) {
           }}
           className={cx(
             "relative flex size-5 shrink-0 items-center justify-center rounded hover:bg-sidebar-accent disabled:opacity-50",
-            thread.parentNotifications === "stuck"
-              ? "text-green-500"
-              : thread.parentNotifications === "auto"
-                ? "text-warning-text"
-                : "text-muted-foreground",
+            thread.parentNotifications === "stuck" ? "text-warning-text" : "text-muted-foreground",
             FOCUS_RING,
           )}
         >
-          <Icon
-            name={
-              thread.parentNotifications === "off"
-                ? "BellOff"
-                : thread.parentNotifications === "stuck"
-                  ? "BellRing"
-                  : "Bell"
-            }
-            fallback="Bell"
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
             aria-hidden
             className="size-3.5"
-          />
+          >
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+            {thread.parentNotifications === "stuck" ? <path d="M2 5 1 8m21-3 1 3" /> : null}
+            {thread.parentNotifications === "off" ? <path d="M3 3 21 21" /> : null}
+          </svg>
         </button>
       ) : null}
     </>
