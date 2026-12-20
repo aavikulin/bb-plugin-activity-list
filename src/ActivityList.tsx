@@ -37,6 +37,20 @@ const EMPTY_NOTICE_ACTION_CLASS = cx(
   FOCUS_RING,
 );
 
+function canReorderThreads(
+  source: ReturnType<typeof useSidebarThreads>["threads"][number] | undefined,
+  destination: ReturnType<typeof useSidebarThreads>["threads"][number] | undefined,
+): boolean {
+  return !!(
+    source &&
+    destination &&
+    source.id !== destination.id &&
+    source.projectId === destination.projectId &&
+    source.parentThreadId === destination.parentThreadId &&
+    source.isPinned === destination.isPinned
+  );
+}
+
 function useThreadDrag(
   threads: ReturnType<typeof useSidebarThreads>["threads"],
   reorder: (
@@ -95,10 +109,7 @@ function useThreadDrag(
         Math.hypot(event.clientX - current.x, event.clientY - current.y) >= 6 &&
         source &&
         destination &&
-        source.id !== destination.id &&
-        source.projectId === destination.projectId &&
-        source.parentThreadId === destination.parentThreadId &&
-        source.isPinned === destination.isPinned &&
+        canReorderThreads(source, destination) &&
         rect &&
         edge
       ) {
