@@ -2,6 +2,10 @@
 // the glyph legend behind its "?" chip. Status chips jump to one state without
 // scanning; the agent toggle reveals or hides agent-spawned threads on demand;
 // the legend teaches the colors and origin cues in place.
+import {
+  experimental_Icon as Icon,
+  experimental_useSidebarNavigation as useSidebarNavigation,
+} from "@get-bb/plugin-sdk/app";
 import { type ReactNode, useState } from "react";
 import {
   ROLLUP_KINDS,
@@ -36,6 +40,8 @@ function agentToggleCopy(
 
 /** Status chips that narrow the list to one state, agent visibility toggle, and glyph legend. */
 export function FilterBar({
+  activity,
+  onToggleActivity,
   hosts,
   hostId,
   onHostChange,
@@ -46,6 +52,8 @@ export function FilterBar({
   agentCount,
   onShowAgentThreadsChange,
 }: {
+  activity: boolean;
+  onToggleActivity: () => void;
   hosts: readonly (readonly [string, string])[];
   hostId: string | null;
   onHostChange: (id: string | null) => void;
@@ -59,6 +67,8 @@ export function FilterBar({
   // The selected chip stays even at zero, so the user can see and clear it.
   const present = ROLLUP_KINDS.filter((kind) => (counts.get(kind) ?? 0) > 0 || kind === filter);
   const [showLegend, setShowLegend] = useState(false);
+  const navigation = useSidebarNavigation();
+  const search = navigation.items.find((item) => item.action.kind === "search-threads");
   const agentToggle = agentToggleCopy(showAgentThreads, agentCount);
   return (
     <>
@@ -114,6 +124,36 @@ export function FilterBar({
         ))}
         {/* Right-aligned orthogonal controls stay separate from mutually-exclusive status chips. */}
         <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+          <FilterChip
+            active={activity}
+            onClick={onToggleActivity}
+            label="Activity list"
+            title={activity ? "Return to projects" : "Activity list"}
+          >
+            <svg
+              aria-hidden="true"
+              className="size-3.5"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M3 6h18 M7 12h10 M10 18h4" />
+            </svg>
+          </FilterChip>
+          <button
+            type="button"
+            aria-label="Search threads"
+            title="Search threads"
+            disabled={!search || search.isDisabled}
+            onClick={() => search && navigation.actions.activate(search.id, { target: "current" })}
+            className={cx(
+              "inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+              FOCUS_RING,
+            )}
+          >
+            <Icon name="Search" aria-hidden className="size-3.5" />
+          </button>
           <FilterChip
             active={showAgentThreads}
             onClick={() => onShowAgentThreadsChange(!showAgentThreads)}

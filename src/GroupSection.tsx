@@ -291,7 +291,7 @@ function RollupChips({ counts }: { counts: ReadonlyMap<StatusKind, number> }) {
 }
 
 /** A row outside the tree (filter results, a collapsed group's open thread). */
-function FlatThreadRow({ thread, rows }: { thread: Thread; rows: RowContext }) {
+export function FlatThreadRow({ thread, rows }: { thread: Thread; rows: RowContext }) {
   return (
     <ThreadRow
       thread={thread}

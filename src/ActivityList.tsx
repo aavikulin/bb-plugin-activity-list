@@ -12,7 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canDrop, type DropTarget } from "./drop-target.ts";
 import { FilterBar } from "./FilterBar.tsx";
-import { GroupSection, useRowContext } from "./GroupSection.tsx";
+import { FlatThreadRow, GroupSection, useRowContext } from "./GroupSection.tsx";
 import {
   buildGroups,
   hasUnclassifiedVisibleThread,
@@ -21,6 +21,8 @@ import {
   type StatusFilter,
   type StatusKind,
   selectVisibleThreads,
+  threadActivityAt,
+  threadStatus,
 } from "./model.ts";
 import { EMPTY_ORIGINS } from "./origin.ts";
 import { originRpcContract } from "./origin-contract.ts";
@@ -163,6 +165,7 @@ function useThreadDrag(
 /** The slot's root: filter bar, Pinned, then project groups by activity. */
 export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListProps) {
   const { status, threads, projects, experimental_hosts } = useSidebarThreads();
+  const [activity, setActivity] = useState(false);
   const [hostId, setHostId] = useState<string | null>(null);
   const hosts = useMemo(() => {
     const result = new Map((experimental_hosts ?? []).map((host) => [host.id, host.name]));
@@ -255,7 +258,7 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
       ref={listRef}
       className="flex min-h-full flex-col gap-1 px-2 pb-3 text-sm"
       onPointerDownCapture={(event) => {
-        if (event.button !== 0 || event.pointerType !== "mouse") return;
+        if (activity || event.button !== 0 || event.pointerType !== "mouse") return;
         const element = event.target as Element;
         if (element.closest("button, [role=button], input, textarea")) return;
         const row = element.closest<HTMLElement>("[data-drag-thread-id]");
@@ -282,6 +285,8 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
         </p>
       ) : null}
       <FilterBar
+        activity={activity}
+        onToggleActivity={() => setActivity((value) => !value)}
         hosts={hosts}
         hostId={hostId}
         onHostChange={setHostId}
@@ -300,6 +305,16 @@ export function ActivityList({ activeThreadId, onNavigate }: PluginThreadListPro
         onShowAll={() => setFilter("all")}
       />
       {(() => {
+        if (activity) {
+          const recent = visibleThreads.visible
+            .filter((thread) => filter === "all" || threadStatus(thread) === filter)
+            .sort((a, b) => threadActivityAt(b) - threadActivityAt(a));
+          if (!recent.length && filter === "all")
+            return <p className="px-2 text-xs text-muted-foreground">No visible threads</p>;
+          return recent.map((thread) => (
+            <FlatThreadRow key={thread.id} thread={thread} rows={rows} />
+          ));
+        }
         const all = renderGroups(groups, activeThread);
         const ids = new Set(
           all.filter((group) => group.kind === "project").map((group) => group.key),
