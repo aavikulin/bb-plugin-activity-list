@@ -195,23 +195,13 @@ export const ThreadRow = memo(function ThreadRow({
             className={cx("absolute top-1 bottom-1 left-0 w-0.5 rounded-full", accent.bar)}
           />
         ) : null}
-        {/* The anchor covers the row so a click anywhere opens the thread;
-            the controls after it sit above it (relative) and keep their own
-            clicks. bb routes a plain click on href in place. */}
-        <a
-          href={thread.href}
-          draggable={false}
-          data-sidebar-thread-shortcut-target=""
-          data-sidebar-thread-id={thread.id}
-          aria-label={`${thread.displayTitle}, ${label}${originSuffix}`}
-          aria-current={isActive ? "page" : undefined}
-          aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
-          {...splitProps}
-          onClick={() => onNavigate()}
-          className={cx(
-            "absolute inset-0 rounded-md data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary",
-            FOCUS_RING,
-          )}
+        <RowLink
+          thread={thread}
+          label={`${label}${originSuffix}`}
+          isActive={isActive}
+          shortcut={shortcut}
+          splitProps={splitProps}
+          onNavigate={onNavigate}
         />
         <RowIdentity thread={thread} kind={kind} resolved={resolved} tone={tone} />
         <ChildToggle
@@ -233,6 +223,45 @@ export const ThreadRow = memo(function ThreadRow({
     </ThreadActionsContextMenu>
   );
 });
+
+function RowLink({
+  thread,
+  label,
+  isActive,
+  shortcut,
+  splitProps,
+  onNavigate,
+}: {
+  thread: PluginSidebarThread;
+  label: string;
+  isActive: boolean;
+  shortcut: ReturnType<typeof useSidebarThreadShortcut>;
+  splitProps: ReturnType<typeof useSidebarThreadSplit>["splitProps"];
+  onNavigate: () => void;
+}) {
+  return (
+    <>
+      {/* The anchor covers the row so a click anywhere opens the thread;
+            the controls after it sit above it (relative) and keep their own
+            clicks. bb routes a plain click on href in place. */}
+      <a
+        href={thread.href}
+        draggable={false}
+        data-sidebar-thread-shortcut-target=""
+        data-sidebar-thread-id={thread.id}
+        aria-label={`${thread.displayTitle}, ${label}`}
+        aria-current={isActive ? "page" : undefined}
+        aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
+        {...splitProps}
+        onClick={() => onNavigate()}
+        className={cx(
+          "absolute inset-0 rounded-md data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary",
+          FOCUS_RING,
+        )}
+      />
+    </>
+  );
+}
 
 function RowIdentity({
   thread,

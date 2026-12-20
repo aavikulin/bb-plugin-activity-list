@@ -65,8 +65,6 @@ export function FilterBar({
   onShowAgentThreadsChange: (show: boolean) => void;
 }) {
   const [showLegend, setShowLegend] = useState(false);
-  const navigation = useSidebarNavigation();
-  const search = navigation.items.find((item) => item.action.kind === "search-threads");
   const agentToggle = agentToggleCopy(showAgentThreads, agentCount);
   return (
     <>
@@ -104,19 +102,7 @@ export function FilterBar({
               <path d="M3 6h18 M7 12h10 M10 18h4" />
             </svg>
           </FilterChip>
-          <button
-            type="button"
-            aria-label="Search threads"
-            title="Search threads"
-            disabled={!search || search.isDisabled}
-            onClick={() => search && navigation.actions.activate(search.id, { target: "current" })}
-            className={cx(
-              "inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
-              FOCUS_RING,
-            )}
-          >
-            <Icon name="Search" aria-hidden className="size-3.5" />
-          </button>
+          <SearchButton />
           <FilterChip
             active={showAgentThreads}
             onClick={() => onShowAgentThreadsChange(!showAgentThreads)}
@@ -143,6 +129,26 @@ export function FilterBar({
       </fieldset>
       {showLegend ? <StatusLegend /> : null}
     </>
+  );
+}
+
+function SearchButton() {
+  const navigation = useSidebarNavigation();
+  const search = navigation.items.find((item) => item.action.kind === "search-threads");
+  return (
+    <button
+      type="button"
+      aria-label="Search threads"
+      title="Search threads"
+      disabled={!search || search.isDisabled}
+      onClick={() => search && navigation.actions.activate(search.id, { target: "current" })}
+      className={cx(
+        "inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+        FOCUS_RING,
+      )}
+    >
+      <Icon name="Search" aria-hidden className="size-3.5" />
+    </button>
   );
 }
 
